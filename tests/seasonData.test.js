@@ -146,7 +146,10 @@ describe('seasonData — getActiveSeason', () => {
   beforeEach(() => {
     mockClient = {
       from: vi.fn(),
-      auth: { getSession: vi.fn() },
+      auth: {
+        getSession: vi.fn(),
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'test-user' } } }),
+      },
     };
     getSupabaseClient.mockReturnValue(mockClient);
   });
@@ -154,12 +157,11 @@ describe('seasonData — getActiveSeason', () => {
   it('returns null when no active season exists', async () => {
     const { getActiveSeason } = await import('../src/seasonData.js');
 
+    const eq2 = vi.fn().mockReturnValue({
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    });
     mockClient.from.mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-        }),
-      }),
+      select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ eq: eq2 }) }),
     });
 
     const result = await getActiveSeason();
@@ -170,12 +172,11 @@ describe('seasonData — getActiveSeason', () => {
     const { getActiveSeason } = await import('../src/seasonData.js');
 
     const mockSeason = { id: 'abc-123', name: 'Test Season', status: 'active' };
+    const eq2 = vi.fn().mockReturnValue({
+      maybeSingle: vi.fn().mockResolvedValue({ data: mockSeason, error: null }),
+    });
     mockClient.from.mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          maybeSingle: vi.fn().mockResolvedValue({ data: mockSeason, error: null }),
-        }),
-      }),
+      select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ eq: eq2 }) }),
     });
 
     const result = await getActiveSeason();
