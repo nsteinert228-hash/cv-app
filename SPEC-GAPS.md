@@ -125,3 +125,19 @@ relevant code site.
   static polyline on a canvas — no map SDK (per task 1.5).
 - **Honor 24 h edit window** is surfaced as a hint in My Attempts; the edit UI
   itself is minimal for MVP (delete + re-log). Server-side lock is `locked_at`.
+
+### 1.6 Verification gate
+
+- **Full record→upload→`verified_pending` E2E and Lighthouse need a live
+  backend.** The dev environment has no Supabase project with `013` applied + a
+  confirmed account, so the end-to-end session/upload and a real Lighthouse run
+  are documented in `docs/MANUAL-QA.md` for live-deploy verification. What WAS
+  verified here: a headless-browser smoke test (shell boot, routing, board RPC
+  call + graceful error, auth gating, signup DOB/consent modal — no console
+  errors); the full migration chain + RLS matrix via `validate-migrations.sh`;
+  crash-recovery via `journal.test.js`; PWA manifest installability fields + SW
+  TUS-bypass by code inspection.
+- **Migrations validated without Docker.** `supabase db reset` needs Docker
+  (unavailable here); `scripts/validate-migrations.sh` is the equivalent on a
+  throwaway local Postgres with a Supabase shim (auth + roles + pre-migration
+  baseline). It also covers `014` (guarded no-op without pg_cron).
