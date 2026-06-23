@@ -91,6 +91,13 @@ Deno.serve(async (req) => {
     update.video_sha256 = video_sha256 || attempt.video_sha256;
     update.hash_scheme = hash_scheme || attempt.hash_scheme;
 
+    // Denormalize leg durations into the public 009 columns so the public
+    // attempt page can show run splits (gps_tracks itself is never public).
+    for (const t of (tracks || [])) {
+      if (t.leg === 1) update.mile1_time_seconds = t.duration_seconds;
+      if (t.leg === 2) update.mile2_time_seconds = t.duration_seconds;
+    }
+
     await service.from("murph_attempts").update(update).eq("id", attempt_id);
 
     // DOB locks on first submission (Spec §9.1).

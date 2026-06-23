@@ -108,4 +108,20 @@ relevant code site.
 
 ### 1.5 Honor path + leaderboard
 
-_(to be filled in)_
+- **Signup consent + 18+ DOB** are collected in the auth modal but written to the
+  ledger/profile on first *authenticated* load (email confirmation means signUp
+  yields no immediate session). Intent is stashed in `localStorage`
+  (`murph-pending-profile`) and flushed by `ensureSignupRecords()`, which also
+  self-heals accounts predating the consent ledger. Closes the 1.1 §9.1 gap.
+- **Full self-serve account deletion is a gap.** The execution plan's 1.4 list is
+  delete-attempt / export-my-data / retention-sweep (all built); there is no
+  delete-account function in Task 1. Profile offers data export + a "contact
+  support" note. Per-attempt deletion is fully implemented.
+- **Public run splits** come from the 009 `mile1_time_seconds`/`mile2_time_seconds`
+  columns, which `finalize-submission` now denormalizes from `gps_tracks` (the
+  tracks themselves stay private). Calisthenics split is derived (total − legs −
+  transitions).
+- **Map thumbnail** uses the `get_attempt_map` RPC (opt-in only), drawn as a
+  static polyline on a canvas — no map SDK (per task 1.5).
+- **Honor 24 h edit window** is surfaced as a hint in My Attempts; the edit UI
+  itself is minimal for MVP (delete + re-log). Server-side lock is `locked_at`.

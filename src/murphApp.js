@@ -5,6 +5,11 @@
 import { BRAND, TAGLINE } from './brand.js';
 import { getSupabaseClient, isSupabaseConfigured } from './supabase.js';
 import { onAuthStateChange, signIn, signUp, signOut, getUser } from './auth.js';
+import { isAdult } from './divisions.js';
+import { getConsentState, grantSignupConsents } from './consent.js';
+import { updateProfile, getProfile } from './murphData.js';
+
+const PENDING_PROFILE_KEY = 'murph-pending-profile';
 
 // Route → { module, export }. A failed import renders a friendly placeholder,
 // so partially-built routes never break the shell.
@@ -156,6 +161,17 @@ function openAuthModal() {
             <label class="field-label" for="authPassword">Password</label>
             <input class="field-input" type="password" id="authPassword" required minlength="6" autocomplete="current-password">
           </div>
+          <div id="signupFields" hidden>
+            <div class="field">
+              <label class="field-label" for="authDob">Date of birth</label>
+              <input class="field-input" type="date" id="authDob">
+              <div class="field-hint">You must be 18 or older to create an account. (§9.1)</div>
+            </div>
+            <div class="checkbox-field">
+              <input type="checkbox" id="authAgree">
+              <label for="authAgree">I am 18+ and agree to the Terms of Service and the video-for-verification license (videos are private — never public). (§9.2)</label>
+            </div>
+          </div>
           <div class="field-error" id="authError" hidden></div>
           <button class="btn btn-primary btn-block" type="submit" id="authSubmit">Sign in</button>
           <p class="text-center mt-4 muted" style="font-size:var(--text-sm)">
@@ -185,8 +201,7 @@ function openAuthModal() {
     title.textContent = mode === 'signin' ? 'Sign in' : 'Create account';
     submitBtn.textContent = mode === 'signin' ? 'Sign in' : 'Create account';
     toggle.textContent = mode === 'signin' ? 'Need an account? Create one' : 'Have an account? Sign in';
-    // SPEC-GAP §9.1: 18+ age gate at signup is added with the profile/DOB
-    // work in 1.5; basic email/password here keeps the shell usable.
+    document.getElementById('signupFields').hidden = mode === 'signin';
   });
 
   form.addEventListener('submit', async (e) => {
@@ -196,8 +211,19 @@ function openAuthModal() {
     const email = document.getElementById('authEmail').value.trim();
     const password = document.getElementById('authPassword').value;
     try {
-      if (mode === 'signin') await signIn(email, password);
-      else { await signUp(email, password); toast('Check your email to confirm your account.', 'success'); }
+      if (mode === 'signin') {
+        await signIn(email, password);
+      } else {
+        // 18+ age gate + required consent at signup (§9.1, §9.2).
+        const dob = document.getElementById('authDob').value;
+        if (!document.getElementById('authAgree').checked) throw new Error('Please agree to the Terms and video license to continue.');
+        if (!dob || !isAdult(dob)) throw new Error('You must be 18 or older to create an account.');
+        await signUp(email, password);
+        // Email confirmation delays the session — stash DOB + consent intent and
+        // flush to the profile/ledger on first authenticated load.
+        try { localStorage.setItem(PENDING_PROFILE_KEY, JSON.stringify({ birthdate: dob, signupConsents: true })); } catch {}
+        toast('Check your email to confirm your account.', 'success');
+      }
       close();
     } catch (err) {
       errEl.textContent = err.message || 'Authentication failed.';
@@ -219,6 +245,24 @@ function applyAuthState(user) {
       ? async () => { await signOut(); navigate('board'); }
       : openAuthModal;
   }
+  if (user) ensureSignupRecords().catch(() => {});
+}
+
+// Flush the signup DOB + record the required consents once a session exists
+// (email confirmation means signUp doesn't produce an immediate session). Also
+// self-heals accounts that predate the consent ledger.
+async function ensureSignupRecords() {
+  let pending = null;
+  try { pending = JSON.parse(localStorage.getItem(PENDING_PROFILE_KEY) || 'null'); } catch {}
+  try {
+    if (pending && pending.birthdate) {
+      const profile = await getProfile();
+      if (!profile || !profile.birthdate) await updateProfile({ birthdate: pending.birthdate });
+    }
+    const consents = await getConsentState();
+    if (!consents.tos || !consents.video_license) await grantSignupConsents();
+    if (pending) localStorage.removeItem(PENDING_PROFILE_KEY);
+  } catch { /* best-effort; preflight re-checks consents */ }
 }
 
 // ── Boot ───────────────────────────────────────────────

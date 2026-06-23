@@ -148,9 +148,8 @@ class SessionUI {
   }
 
   async _fetchConsents() {
-    // MVP: TOS + video license are accepted at signup. Treat an authed user as
-    // having accepted; the real ledger check lands with consent.js (§1.5).
-    return { tos: true, video_license: true };
+    try { const { getConsentState } = await import('./consent.js'); return await getConsentState(); }
+    catch { return { tos: false, video_license: false }; }
   }
 
   _firstGpsFix() {
@@ -170,6 +169,8 @@ class SessionUI {
   // ── Session start ─────────────────────────────────────────────────────
   async beginSession() {
     const decl = this._declaration;
+    // Record the training-data consent toggle to the ledger (§9.2).
+    try { const { setConsent } = await import('./consent.js'); await setConsent('training_data', !!decl.trainingConsent); } catch {}
     this.ledger = new SegmentLedger({ journal: this.journal, attemptId: null, getVideoOffsetMs: () => this._videoOffsetMs() });
     this.engine = new SessionEngine({ journal: this.journal, data, segmentLedger: this.ledger });
     this.engine.onChange(() => this._renderActivePhase());
