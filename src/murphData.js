@@ -123,6 +123,17 @@ export async function abandonAttempt(id) {
   return updateAttempt(id, { status: 'abandoned' });
 }
 
+// ── Session engine edge functions (Spec §5.1, §6.4) ──
+// session-event records server timestamps + guards duplicate sessions (E2);
+// finalize-submission runs plausibility, denormalizes, sets tier/visibility.
+export async function sessionEvent(payload) {
+  return _callEdgeFunction('session-event', payload);
+}
+
+export async function finalizeSubmission(payload) {
+  return _callEdgeFunction('finalize-submission', payload);
+}
+
 // ── Leaderboard ──
 // Points at the `get_leaderboard` RPC (migration 013, Spec §6.2). The old
 // `murph-leaderboard` and `murph-match-miles` edge functions are DEPRECATED
