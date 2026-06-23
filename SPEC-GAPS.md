@@ -60,7 +60,23 @@ relevant code site.
 
 ### 1.3 Session engine
 
-_(to be filled in)_
+- **`sessionUI._fetchConsents()` is a stub** returning TOS + video-license =
+  accepted for any authed user. The real `consents`-ledger read lands with
+  `consent.js` in 1.5; wired here then. Marked in code.
+- **Dev GPS hook.** `window.__murphDevGps` makes preflight report a good fix and
+  surfaces an "Auto-run the mile" button in run mode that injects a synthetic
+  northbound mile (gate item #3 — exercises the full flow on desktop without
+  real GPS). Production uses `navigator.geolocation` via `GpsTracker`.
+- **Session UI is desktop-functional, not device-hardened.** Real 45-min
+  recording stability, blob assembly at ~900 MB, wake-lock survival, and TUS
+  resume across airplane-mode are Task 3 (real-device QA) — out of Task 1 scope.
+- **rep-event journaling is fire-and-forget with `flush()`.** `SegmentLedger`
+  updates the HUD synchronously and backgrounds the IndexedDB write; `endSegment`
+  awaits a flush so events are durable before a segment closes.
+- **`finalize-submission` / `session-event` are called by the client now**
+  (`murphData.sessionEvent/finalizeSubmission`); the functions themselves ship
+  in 1.4. Until deployed, a live session falls back to monotonic timing +
+  OFFLINE_EVENTS (engine already handles this).
 
 ### 1.4 Edge functions
 
