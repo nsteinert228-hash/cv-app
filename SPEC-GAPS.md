@@ -80,7 +80,31 @@ relevant code site.
 
 ### 1.4 Edge functions
 
-_(to be filled in)_
+- **finalize decision logic lives in `src/finalizeLogic.js`**, imported by both
+  the Deno function (`../../../src/finalizeLogic.js`) and vitest — single source
+  of truth, fully unit-tested without Deno. A `finalizeLogic_test.ts` mirrors it
+  in the Deno runtime (proves the src/ modules import under Deno). Relies on the
+  Supabase CLI bundling relative imports outside the function dir (standard).
+- **Deno isn't installed in the Task-1 env.** Flag/tier/visibility/event-
+  assignment logic is verified via vitest (`finalizeLogic`/`plausibility`). The
+  full edge-function authorization matrix (anon/athlete/other-owner/judge/admin)
+  is exercised in Task 2's two-account staging gate — it needs a live Supabase.
+- **delete-attempt tombstones, not hard-deletes.** `reviews.attempt_id` is
+  `ON DELETE CASCADE`, but §9.4 wants anonymized review audit to survive. So
+  delete clears storage/GPS/segments + PII and flips the attempt off the board
+  (status=abandoned, locked) while anonymizing reviews — the row persists as an
+  audit husk. Account deletion (full cascade) is a separate later path.
+- **export-my-data returns inline JSON** (profile/attempts/segments/GPS/consents
+  + video *metadata*, never the video) rather than a signed-URL file bundle —
+  simpler, equally GDPR/CCPA-shaped for MVP.
+- **retention-sweep scheduling (014) is operator-configured + guarded.** Needs
+  `app.functions_base_url` + a Vault `service_role_key`; on a DB without
+  pg_cron/pg_net (the local harness) it's a NOTICE no-op so the chain stays
+  clean. Retention numbers (90/30/7) are centralized in `_shared/retention.ts`
+  to match the consent copy verbatim.
+- **session-event** stores only `server_started_at`/`server_finished_at`
+  (no per-transition table until `funnel_events`, Task 3); returns `server_time`
+  on every call for drift, and guards E2 duplicate in-progress sessions.
 
 ### 1.5 Honor path + leaderboard
 
