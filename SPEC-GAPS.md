@@ -32,7 +32,31 @@ relevant code site.
 
 ### 1.2 Schema v2
 
-_(to be filled in)_
+- **Fixed the spec's status-migration ordering.** Spec §6.1 lists the re-ADD of
+  the widened `status` CHECK *before* the legacy `UPDATE`. That order fails on a
+  DB with any 009-era `status='verified'` row (it violates the new domain at ADD
+  time). 013 does drop → normalize → re-add instead. Marked in the migration.
+- **Helper functions defined after `reviewers`, not at the top.** SQL-language
+  function bodies are validated eagerly, so `is_reviewer()`/`is_admin()` cannot
+  forward-reference the `reviewers` table. Moved their definitions below it.
+- **`get_attempt_map` RPC added (not in §6.1 DDL).** §4.2/§8.3 require a public
+  map thumbnail *only when `map_opt_in`*, but §6.1 forbids a public SELECT policy
+  on `gps_tracks.samples`. Resolved with a `SECURITY DEFINER` RPC that returns a
+  leg's samples only for owner/reviewer or a public opted-in attempt — no public
+  table policy, promise intact.
+- **Migration chain needs a pre-migration baseline to run from zero.** 003 ALTERs
+  `user_preferences`, which only ever existed in the original (pre-migration)
+  `supabase-schema.sql` — not in any migration. So a true from-zero apply needs
+  `workout_entries`/`user_preferences` first. This predates 013; `scripts/
+  validate-migrations.sh` seeds that baseline (as the real project's history did)
+  before 001. Documented; not fixable without editing 001–012.
+- **`supabase-schema.sql` is a generated pg_dump**, not hand-written — the most
+  faithful "full post-013 reference". Regenerate via `validate-migrations.sh --dump`.
+- **Edge-function deprecation is client-side only.** No CI/deploy script
+  enumerates edge functions (Pages deploy is static; functions are deployed
+  manually), so "remove from deploy script" was already satisfied. Cut the
+  `getLeaderboard`→`murph-leaderboard` and `matchMiles`/`triggerGarminSync` call
+  paths; added `DEPRECATED.md` to both function dirs (code stays in git history).
 
 ### 1.3 Session engine
 
