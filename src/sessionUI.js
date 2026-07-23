@@ -433,6 +433,12 @@ class SessionUI {
         honor_capped: summary.honorCapped, transition1_seconds: summary.transition1Seconds, transition2_seconds: summary.transition2Seconds,
         total_time_seconds: summary.totalTimeSeconds, flags: summary.flags, notes: reason || null,
       });
+      // Push the attempt children so finalize's plausibility metrics and the
+      // review console have data (tracks/segments/rep-events; §6.1 owner RLS).
+      const attemptId = this.engine.attemptId;
+      await data.upsertGpsTracks(attemptId, summary.legResults || {});
+      await data.upsertSegments(attemptId, await this.journal.getSegments(attemptId));
+      await data.upsertRepEvents(attemptId, await this.journal.getRepEvents(attemptId));
     } catch (err) { this.ctx.toast('Could not save attempt: ' + err.message, 'error'); return; }
     this.renderUpload();
   }
@@ -460,7 +466,11 @@ class SessionUI {
       headers: { authorization: `Bearer ${token}`, apikey: SUPABASE_ANON_KEY, 'x-upsert': 'true' },
       onProgress: () => this._renderUploadProgress(),
       onState: (st) => { const m = this.el.querySelector('#upMsg'); if (m) m.textContent = st; },
-      callFinalize: (payload) => data.finalizeSubmission({ attempt_id: payload.attemptId, video_sha256: payload.videoSha256, hash_scheme: payload.hashScheme, parts: payload.parts }),
+      callFinalize: (payload) => data.finalizeSubmission({
+        attempt_id: payload.attemptId, video_sha256: payload.videoSha256,
+        hash_scheme: payload.hashScheme, parts: payload.parts,
+        ext: this.videoSummary?.ext || 'mp4', mime: this.videoSummary?.mime || 'video/mp4',
+      }),
     });
     this._uploadMgr = mgr;
     this.el.querySelector('#upPause').addEventListener('click', (e) => { const p = e.target.textContent === 'Pause'; mgr.setPaused(p); e.target.textContent = p ? 'Resume' : 'Pause'; });

@@ -179,6 +179,78 @@ export async function abandonAttempt(id) {
   return updateAttempt(id, { status: 'abandoned' });
 }
 
+// ── Attempt children persistence (Spec §6.1 owner-manage RLS) ──
+// The session journal is local-first; these push the final artifacts to the
+// server at submit time so finalize-submission and the review console can see
+// them. All idempotent (upsert on each table's UNIQUE key) so the My-Attempts
+// resume path can safely re-run them.
+
+export async function upsertGpsTracks(attemptId, legResults) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const rows = [];
+  for (const leg of [1, 2]) {
+    const r = legResults[leg];
+    if (!r) continue;
+    rows.push({
+      attempt_id: attemptId, leg,
+      distance_m: r.distanceM, duration_seconds: r.durationS,
+      sample_count: r.sampleCount, rejected_count: r.rejectedCount,
+      samples: r.samples || [], flags: r.flags || [],
+    });
+  }
+  if (!rows.length) return [];
+  const { data, error } = await client.from('gps_tracks')
+    .upsert(rows, { onConflict: 'attempt_id,leg' }).select('leg');
+  if (error) throw error;
+  return data;
+}
+
+export async function upsertSegments(attemptId, segments) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const rows = (segments || []).filter((s) => s.ended_at).map((s) => ({
+    attempt_id: attemptId, seq: s.seq, exercise: s.exercise,
+    started_at: s.started_at, ended_at: s.ended_at,
+    video_part: s.video_part ?? 0,
+    video_offset_start_ms: s.video_offset_start_ms ?? null,
+    video_offset_end_ms: s.video_offset_end_ms ?? null,
+    ai_reps: s.ai_reps ?? 0, ai_norep_count: s.ai_norep_count ?? 0,
+    pose_quality: s.pose_quality ?? null,
+  }));
+  if (!rows.length) return [];
+  const { data, error } = await client.from('attempt_segments')
+    .upsert(rows, { onConflict: 'attempt_id,seq' }).select('seq');
+  if (error) throw error;
+  return data;
+}
+
+export async function upsertRepEvents(attemptId, repEvents) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const rows = (repEvents || []).map((e, idx) => ({
+    attempt_id: attemptId, idx,
+    t: e.t ?? null, exercise: e.exercise,
+    video_part: e.video_part ?? null, video_offset_ms: e.video_offset_ms ?? null,
+    accepted: !!e.accepted, norep_reason: e.norep_reason ?? null,
+    confidence: e.confidence ?? null, advisory: e.advisory ?? null,
+  })).filter((r) => ['pullups', 'pushups', 'squats'].includes(r.exercise));
+  if (!rows.length) return [];
+  const { data, error } = await client.from('attempt_rep_events')
+    .upsert(rows, { onConflict: 'attempt_id,idx' }).select('idx');
+  if (error) throw error;
+  return data;
+}
+
+// ── Review actions (Spec §7) ──
+export async function reviewAction(payload) {
+  return _callEdgeFunction('review-action', payload);
+}
+
+export async function getVideoUrl(attemptId, part) {
+  return _callEdgeFunction('video-url', { attempt_id: attemptId, part });
+}
+
 // ── Session engine edge functions (Spec §5.1, §6.4) ──
 // session-event records server timestamps + guards duplicate sessions (E2);
 // finalize-submission runs plausibility, denormalizes, sets tier/visibility.

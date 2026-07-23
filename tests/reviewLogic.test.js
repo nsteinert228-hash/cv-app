@@ -176,14 +176,26 @@ describe('reviewLogic — decisions (§7.1/§7.3/§8.5)', () => {
     submitted_to_leaderboard: true,
   };
 
-  it('verify with no adjustments uses claimed counts and locks', () => {
+  it('verify with no adjustments uses claimed counts, locks, and grants board visibility', () => {
     const r = applyDecision({ decision: 'verified', attempt, nowIso: 'T' });
     expect(r.valid).toBe(true);
     expect(r.attemptUpdate).toMatchObject({
       tier: 'verified', status: 'completed', locked_at: 'T',
       verified_pullups: 100, verified_pushups: 200, verified_squats: 300,
+      submitted_to_leaderboard: true,
     });
-    expect(r.attemptUpdate.submitted_to_leaderboard).toBeUndefined(); // stays as-is
+  });
+
+  it('verify restores board visibility after an appeal (rejection had cleared it)', () => {
+    const rejected = { ...attempt, tier: 'rejected', submitted_to_leaderboard: false };
+    const r = applyDecision({ decision: 'verified', attempt: rejected, nowIso: 'T' });
+    expect(r.attemptUpdate.submitted_to_leaderboard).toBe(true);
+  });
+
+  it('verify does NOT grant visibility when a block-severity flag is present', () => {
+    const blocked = { ...attempt, flags: [{ code: 'INCOMPLETE_WORK', severity: 'block' }] };
+    const r = applyDecision({ decision: 'verified', attempt: blocked, nowIso: 'T' });
+    expect(r.attemptUpdate.submitted_to_leaderboard).toBe(false);
   });
 
   it('adjustments require a note', () => {

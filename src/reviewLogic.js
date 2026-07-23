@@ -228,10 +228,15 @@ export function applyDecision({ decision, attempt, adjusted = null, rejectReason
       pullups: verified.verified_pullups, pushups: verified.verified_pushups, squats: verified.verified_squats,
     });
     if (shortfall > maxRepShortfallPct) return fail('shortfall_requires_missing_work_reject'); // §7.3
+    // Verification (re)grants board visibility — the appeal path re-verifies
+    // attempts whose rejection cleared it — unless a block-severity flag
+    // (INCOMPLETE_WORK / DUPLICATE_VIDEO) is present (§6.1).
+    const blocked = (attempt.flags || []).some((f) => f && f.severity === 'block');
     return {
       valid: true, error: null, integrityStrike: false,
       attemptUpdate: {
         ...verified, tier: 'verified', status: 'completed', locked_at: nowIso,
+        submitted_to_leaderboard: !blocked,
         ...(adjusted && adjusted.division_vest != null ? { division_vest: adjusted.division_vest } : {}),
         ...(adjusted && adjusted.vest_weight_lb != null ? { vest_weight_lb: adjusted.vest_weight_lb } : {}),
         ...(adjusted && adjusted.division_partition ? { division_partition: adjusted.division_partition } : {}),

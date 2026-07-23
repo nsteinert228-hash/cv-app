@@ -74,15 +74,25 @@ async function resumeUpload(attemptId, ctx, btn) {
     const journal = getJournal(); await journal.open();
     const summary = await journal.getChunkSummary(attemptId);
     if (summary.maxPart < 0) { ctx.toast('Nothing left to upload locally (already sent?).', 'error'); btn.disabled = false; btn.textContent = 'Resume upload'; return; }
+    // Derive the container from the journaled chunks (Safari mp4 vs Chrome webm).
+    const firstChunks = await journal.getChunks(attemptId, 0);
+    const mime = firstChunks[0]?.mime || 'video/mp4';
+    const ext = mime.includes('webm') ? 'webm' : 'mp4';
+    // Re-push attempt children (idempotent upserts) in case the original
+    // submit's persistence was interrupted.
+    try {
+      await data.upsertSegments(attemptId, await journal.getSegments(attemptId));
+      await data.upsertRepEvents(attemptId, await journal.getRepEvents(attemptId));
+    } catch { /* best-effort — finalize degrades gracefully without them */ }
     const tus = await ensureTus();
     const session = await getSupabaseClient()?.auth.getSession();
     const token = session?.data?.session?.access_token;
     const mgr = new UploadManager({
-      journal, attemptId, ext: 'mp4', tus,
+      journal, attemptId, ext, tus,
       endpoint: `${SUPABASE_URL}/storage/v1/upload/resumable`,
       headers: { authorization: `Bearer ${token}`, apikey: SUPABASE_ANON_KEY, 'x-upsert': 'true' },
       onProgress: async () => { const cur = await journal.getAllCursors(attemptId); btn.textContent = `${overallProgress(cur.map((c) => ({ size: c.cursor?.size || 0, uploaded: c.cursor?.offset || 0 }))).pct.toFixed(0)}%`; },
-      callFinalize: (p) => data.finalizeSubmission({ attempt_id: p.attemptId, video_sha256: p.videoSha256, hash_scheme: p.hashScheme, parts: p.parts }),
+      callFinalize: (p) => data.finalizeSubmission({ attempt_id: p.attemptId, video_sha256: p.videoSha256, hash_scheme: p.hashScheme, parts: p.parts, ext, mime }),
     });
     await mgr.run({ partCount: summary.maxPart + 1 });
     await journal.purge(attemptId);
