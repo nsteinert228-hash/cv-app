@@ -141,3 +141,19 @@ relevant code site.
   (unavailable here); `scripts/validate-migrations.sh` is the equivalent on a
   throwaway local Postgres with a Supabase shim (auth + roles + pre-migration
   baseline). It also covers `014` (guarded no-op without pg_cron).
+
+## Post-Task-1 operations
+
+### uTrain function cleanup (2026-07-13, beyond spec)
+
+Spec §2.1 marks the uTrain/Garmin surface "shelve/dormant", which left nine
+edge functions **deployed and invokable** (`connect/sync/disconnect-garmin`,
+`training-recommendations`, `season-create/adapt/complete`, `workout-log`,
+`modify-workout`) — two of them LLM-calling with a live `ANTHROPIC_API_KEY`.
+With public Murph signups that's a cost/abuse surface, so (user-approved) we
+went further than the spec: all nine undeployed from the live project, and the
+function-side `ANTHROPIC_API_KEY` + `GARMIN_ENCRYPTION_KEY` secrets unset (the
+GitHub Action keeps its own copies). Code stays in git with `DEPRECATED.md`
+markers; `legacy/` pages still load but their calls to these functions now 404,
+which shelving already accepted. Tables are untouched per spec (`activities`
+kept for future run corroboration).
