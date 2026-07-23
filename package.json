@@ -1,20 +1,22 @@
 {
-  "name": "utrain",
+  "name": "murph",
   "version": "1.0.0",
-  "description": "",
+  "description": "Murph — the verified Murph leaderboard (PWA, vanilla ES6 + Supabase).",
   "main": "index.js",
   "directories": {
     "test": "tests"
   },
   "scripts": {
     "test": "vitest run",
-    "serve": "npx http-server -p 8080 -c-1"
+    "serve": "npx http-server -p 8080 -c-1",
+    "icons": "node scripts/gen-icons.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
+    "fake-indexeddb": "^6.2.5",
     "vitest": "^4.0.18"
   },
   "dependencies": {

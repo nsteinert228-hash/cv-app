@@ -7,7 +7,7 @@
   <title>uTrain — Home</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="src/styles.css?v=3">
+  <link rel="stylesheet" href="../src/styles.css?v=3">
   <style>
     /* ════════════════════════════════════════════════════
        Home — 3-Zone Layout
@@ -1773,7 +1773,7 @@
       <svg class="tab-icon" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
       <span class="tab-label">Home</span>
     </a>
-    <a class="tab-link" href="index.html" aria-label="Tracker">
+    <a class="tab-link" href="utrain-index.html" aria-label="Tracker">
       <svg class="tab-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 5v1m0 12v1m-7-7h1m12 0h1m-2.5-5.5l-.7.7m-8.6 8.6l-.7.7m0-10l.7.7m8.6 8.6l.7.7"/></svg>
       <span class="tab-label">Tracker</span>
       <span class="tab-badge" aria-label="Beta feature">BETA</span>
@@ -1781,9 +1781,9 @@
   </nav>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script type="module" src="src/trainingDashboard.js?v=3"></script>
+  <script type="module" src="../src/trainingDashboard.js?v=3"></script>
   <script type="module">
-    import('./src/interactions.js').then(m => m.initInteractions()).catch(() => {});
+    import('../src/interactions.js').then(m => m.initInteractions()).catch(() => {});
   </script>
   <script>
     (function() {

@@ -94,16 +94,17 @@ describe('normalizeKeypoints', () => {
 });
 
 describe('POSE_DATA', () => {
-  it('has 5 pose classes (standing_up shared by squat and lunge)', () => {
+  it('has 7 pose classes (standing_up shared by squat and lunge; pull-ups added for Murph)', () => {
     expect(Object.keys(POSE_DATA)).toEqual(
       expect.arrayContaining([
         'standing_up',
         'squat_down',
         'pushup_up', 'pushup_down',
+        'pullup_up', 'pullup_down',
         'lunge_down',
       ]),
     );
-    expect(Object.keys(POSE_DATA)).toHaveLength(5);
+    expect(Object.keys(POSE_DATA)).toHaveLength(7);
   });
 
   it('has 30 examples per class', () => {

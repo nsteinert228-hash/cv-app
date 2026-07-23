@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week at a Glance</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: #faf9f7;
+    color: #1f2328;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+  header h1 { font-size: 22px; margin: 0 0 2px; letter-spacing: -0.01em; }
+  header .range { color: #6b7280; font-size: 14px; margin-bottom: 22px; }
+  .day {
+    background: #fff;
+    border: 1px solid #ececec;
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+  }
+  .day.today { border-color: #c6873f; box-shadow: 0 0 0 1px #c6873f33; }
+  .day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .day-name { font-size: 16px; font-weight: 650; }
+  .day-name .dow { color: #1f2328; }
+  .day-name .date { color: #9ca3af; font-weight: 500; font-size: 14px; margin-left: 8px; }
+  .today-pill { font-size: 11px; font-weight: 600; color: #fff; background: #c6873f; padding: 2px 8px; border-radius: 99px; }
+  .summary { color: #4b5563; font-size: 14px; margin: 8px 0 0; }
+  .events { list-style: none; margin: 12px 0 0; padding: 0; }
+  .events li { display: flex; gap: 12px; padding: 7px 0; border-top: 1px solid #f3f3f1; font-size: 14px; }
+  .events li:first-child { border-top: none; }
+  .time { color: #c6873f; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; min-width: 92px; }
+  .ev-title { color: #1f2328; }
+  .ev-loc { color: #9ca3af; font-size: 13px; }
+  .empty { color: #9ca3af; font-size: 14px; margin-top: 6px; font-style: italic; }
+  .loading, .error { text-align: center; color: #6b7280; padding: 40px 0; }
+  .error { color: #b4451f; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Week at a Glance</h1>
+    <div class="range" id="range"></div>
+  </header>
+  <div id="content"><div class="loading">Loading your week…</div></div>
+</div>
+
+<script>
+const TZ = "America/New_York";
+
+function startOfWeek(d) {
+  // Monday as first day
+  const x = new Date(d);
+  const day = (x.getDay() + 6) % 7; // 0 = Monday
+  x.setHours(0,0,0,0);
+  x.setDate(x.getDate() - day);
+  return x;
+}
+function fmtISO(d) {
+  const p = n => String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
+}
+function sameDay(a, b) {
+  return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+}
+function fmtTime(d) {
+  let h = d.getHours(), m = d.getMinutes();
+  const ap = h >= 12 ? "pm" : "am";
+  h = h % 12; if (h === 0) h = 12;
+  return m === 0 ? `${h}${ap}` : `${h}:${String(m).padStart(2,"0")}${ap}`;
+}
+function escapeHtml(s){ return (s||"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c])); }
+
+function makeSummary(dayEvents, isPast) {
+  if (dayEvents.length === 0) return isPast ? "Nothing scheduled." : "Open day — nothing on the calendar.";
+  if (dayEvents.length === 1) {
+    const e = dayEvents[0];
+    return `${e.allDay ? "All day" : fmtTime(e.start)}: ${e.title}.`;
+  }
+  const titles = dayEvents.map(e => e.title);
+  const first = dayEvents[0];
+  const lead = first.allDay ? "all-day" : `starting ${fmtTime(first.start)}`;
+  return `${dayEvents.length} events, ${lead}: ${titles.slice(0,3).join(", ")}${titles.length>3 ? ", …" : ""}.`;
+}
+
+async function load() {
+  const now = new Date();
+  const monday = startOfWeek(now);
+  const sunday = new Date(monday); sunday.setDate(monday.getDate()+6);
+  const endExclusive = new Date(monday); endExclusive.setDate(monday.getDate()+7);
+
+  const months = {long:"long"};
+  const rangeStr = monday.toLocaleDateString("en-US",{month:"short",day:"numeric"}) +
+    " – " + sunday.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+  document.getElementById("range").textContent = rangeStr;
+
+  let resp;
+  try {
+    resp = await window.cowork.callMcpTool(
+      "mcp__806b86f9-ec97-4b3d-8d4f-c26e12e35331__list_events",
+      { startTime: fmtISO(monday), endTime: fmtISO(endExclusive), pageSize: 100, orderBy: "startTime", timeZone: TZ }
+    );
+  } catch (err) {
+    document.getElementById("content").innerHTML = `<div class="error">Couldn't load calendar: ${escapeHtml(String(err))}</div>`;
+    return;
+  }
+
+  let data = resp;
+  if (typeof data === "string") { try { data = JSON.parse(data); } catch(e){} }
+  // MCP tool results sometimes arrive wrapped in a content array
+  if (data && data.content && Array.isArray(data.content)) {
+    const txt = data.content.map(c=>c.text||"").join("");
+    try { data = JSON.parse(txt); } catch(e){}
+  }
+  const rawEvents = (data && data.events) || [];
+
+  const events = rawEvents.map(e => {
+    const sd = e.start && (e.start.dateTime || e.start.date);
+    const ed = e.end && (e.end.dateTime || e.end.date);
+    const allDay = !!(e.start && e.start.date && !e.start.dateTime);
+    return {
+      title: e.summary || "(no title)",
+      location: e.location || "",
+      start: new Date(sd),
+      end: ed ? new Date(ed) : null,
+      allDay
+    };
+  }).filter(e => !isNaN(e.start));
+
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday); d.setDate(monday.getDate()+i);
+    const dayEvents = events.filter(e => sameDay(e.start, d)).sort((a,b)=>a.start-b.start);
+    days.push({ date: d, events: dayEvents });
+  }
+
+  const html = days.map(({date, events}) => {
+    const isToday = sameDay(date, now);
+    const isPast = date < now && !isToday;
+    const dow = date.toLocaleDateString("en-US",{weekday:"long"});
+    const dstr = date.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+    const summary = makeSummary(events, isPast);
+    const evHtml = events.length
+      ? `<ul class="events">${events.map(e => `
+          <li>
+            <span class="time">${e.allDay ? "All day" : fmtTime(e.start)}</span>
+            <span><span class="ev-title">${escapeHtml(e.title)}</span>${e.location ? `<br><span class="ev-loc">${escapeHtml(e.location)}</span>` : ""}</span>
+          </li>`).join("")}</ul>`
+      : `<div class="empty">No events</div>`;
+    return `
+      <div class="day${isToday ? " today" : ""}">
+        <div class="day-head">
+          <div class="day-name"><span class="dow">${dow}</span><span class="date">${dstr}</span></div>
+          ${isToday ? `<span class="today-pill">Today</span>` : ""}
+        </div>
+        <p class="summary">${escapeHtml(summary)}</p>
+        ${evHtml}
+      </div>`;
+  }).join("");
+
+  document.getElementById("content").innerHTML = html;
+}
+
+load();
+</script>
+</body>
+</html>

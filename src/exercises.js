@@ -3,9 +3,14 @@
 
 import { classifyPose } from './classifier.js';
 import {
-  MIN_CONFIDENCE, SMOOTHING_FRAMES,
+  MIN_CONFIDENCE, SMOOTHING_FRAMES, MIN_KEYPOINT_CONFIDENCE,
   DETECT_WINDOW, DETECT_THRESHOLD, SWITCH_THRESHOLD,
 } from './config.js';
+import {
+  SQUAT_DOWN_KNEE_DEG, SQUAT_UP_KNEE_DEG,
+  PUSHUP_UP_ELBOW_DEG, PUSHUP_DOWN_ELBOW_DEG, PUSHUP_BODYLINE_TOLERANCE_DEG,
+  PULLUP_DOWN_ELBOW_DEG, NOREP,
+} from './repStandards.js';
 
 export const EXERCISES = {
   squat: {
@@ -172,5 +177,187 @@ export class ExerciseDetector {
   reset() {
     this._window = [];
     this.detectedKey = null;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+// Angle-based form gates (Spec §6.6). COCO-17 keypoint indices.
+// These are pure functions over a keypoints array ({x,y,score}); exported
+// for unit testing. The browser RepCounter mirrors the Python prototype's
+// two-threshold hysteresis philosophy with explicit form gates.
+// ════════════════════════════════════════════════════════════════════
+
+const KP = {
+  nose: 0,
+  lShoulder: 5, rShoulder: 6, lElbow: 7, rElbow: 8, lWrist: 9, rWrist: 10,
+  lHip: 11, rHip: 12, lKnee: 13, rKnee: 14, lAnkle: 15, rAnkle: 16,
+};
+
+// Angle at vertex b formed by a-b-c, in degrees (0–180). 0 if degenerate.
+export function angleBetween(a, b, c) {
+  const bax = a.x - b.x, bay = a.y - b.y;
+  const bcx = c.x - b.x, bcy = c.y - b.y;
+  const denom = Math.hypot(bax, bay) * Math.hypot(bcx, bcy);
+  if (denom < 1e-9) return 0;
+  let cos = (bax * bcx + bay * bcy) / denom;
+  cos = Math.max(-1, Math.min(1, cos));
+  return (Math.acos(cos) * 180) / Math.PI;
+}
+
+function minScore(keypoints, idxs) {
+  let m = 1;
+  for (const i of idxs) m = Math.min(m, keypoints[i]?.score ?? 0);
+  return m;
+}
+
+// Joint angle for whichever side (left/right) has higher keypoint confidence.
+// Returns { deg, confidence } or null if neither side is confident enough.
+function bestSideAngle(keypoints, left, right) {
+  const lConf = minScore(keypoints, left);
+  const rConf = minScore(keypoints, right);
+  const conf = Math.max(lConf, rConf);
+  if (conf < MIN_KEYPOINT_CONFIDENCE) return null;
+  const [a, b, c] = lConf >= rConf ? left : right;
+  return { deg: angleBetween(keypoints[a], keypoints[b], keypoints[c]), confidence: conf };
+}
+
+export function kneeAngle(keypoints) {
+  return bestSideAngle(keypoints, [KP.lHip, KP.lKnee, KP.lAnkle], [KP.rHip, KP.rKnee, KP.rAnkle]);
+}
+export function elbowAngle(keypoints) {
+  return bestSideAngle(keypoints, [KP.lShoulder, KP.lElbow, KP.lWrist], [KP.rShoulder, KP.rElbow, KP.rWrist]);
+}
+
+// Pull-up top gate: nose-y risen above the wrist line (smaller y = higher).
+export function noseAboveWrist(keypoints) {
+  const nose = keypoints[KP.nose];
+  const wrists = [keypoints[KP.lWrist], keypoints[KP.rWrist]].filter((w) => (w?.score ?? 0) >= MIN_KEYPOINT_CONFIDENCE);
+  if (!nose || nose.score < MIN_KEYPOINT_CONFIDENCE || !wrists.length) return null;
+  const wristY = wrists.reduce((s, w) => s + w.y, 0) / wrists.length;
+  return nose.y < wristY;
+}
+
+// Push-up body-line deviation: |180 − angle(shoulderMid, hipMid, ankleMid)|.
+export function bodylineDeviation(keypoints) {
+  const mid = (i, j) => ({
+    x: (keypoints[i].x + keypoints[j].x) / 2,
+    y: (keypoints[i].y + keypoints[j].y) / 2,
+    score: Math.min(keypoints[i].score, keypoints[j].score),
+  });
+  const sh = mid(KP.lShoulder, KP.rShoulder);
+  const hip = mid(KP.lHip, KP.rHip);
+  const ank = mid(KP.lAnkle, KP.rAnkle);
+  if (Math.min(sh.score, hip.score, ank.score) < MIN_KEYPOINT_CONFIDENCE) return null;
+  return Math.abs(180 - angleBetween(sh, hip, ank));
+}
+
+// Per-exercise signal: { home, away, bodylineOk, confidence } or null.
+// home = resting extreme, away = working extreme. A rep is home→away→home.
+function exerciseSignal(exercise, keypoints) {
+  if (exercise === 'squats') {
+    const k = kneeAngle(keypoints);
+    if (!k) return null;
+    return { home: k.deg > SQUAT_UP_KNEE_DEG, away: k.deg < SQUAT_DOWN_KNEE_DEG, bodylineOk: true, confidence: k.confidence };
+  }
+  if (exercise === 'pushups') {
+    const e = elbowAngle(keypoints);
+    if (!e) return null;
+    const dev = bodylineDeviation(keypoints);
+    return {
+      home: e.deg > PUSHUP_UP_ELBOW_DEG,
+      away: e.deg < PUSHUP_DOWN_ELBOW_DEG,
+      bodylineOk: dev == null ? true : dev <= PUSHUP_BODYLINE_TOLERANCE_DEG,
+      confidence: e.confidence,
+    };
+  }
+  if (exercise === 'pullups') {
+    const e = elbowAngle(keypoints);
+    const above = noseAboveWrist(keypoints);
+    if (!e || above == null) return null;
+    return { home: e.deg > PULLUP_DOWN_ELBOW_DEG, away: above === true, bodylineOk: true, confidence: e.confidence };
+  }
+  return null;
+}
+
+// ════════════════════════════════════════════════════════════════════
+// FormRepCounter — angle-based, form-gated rep counter that emits an event
+// for every accepted rep AND every rejected attempt (no-rep). Event shape
+// (Spec §6.6): { t, exercise, accepted, norep_reason, confidence, advisory }.
+// A rep = leaving the resting extreme, reaching the working extreme, and
+// returning. Returning WITHOUT reaching the working extreme → no-rep:rom.
+// ════════════════════════════════════════════════════════════════════
+export class FormRepCounter {
+  constructor(exercise, { onRepEvent = null } = {}) {
+    this.exercise = exercise; // 'pullups' | 'pushups' | 'squats'
+    this.onRepEvent = onRepEvent;
+    this.count = 0;
+    this.norepCount = 0;
+    this._state = 'unknown';     // 'home' | 'away_pending' | 'reached_away'
+    this._reachedAway = false;
+    this._cycleBodylineOk = true;
+    this._cycleConfidence = 1;
+  }
+
+  update(keypoints, t = 0) {
+    const sig = exerciseSignal(this.exercise, keypoints);
+    if (!sig) return { count: this.count, state: this._state, norepCount: this.norepCount };
+
+    switch (this._state) {
+      case 'unknown':
+        if (sig.home) this._state = 'home';
+        break;
+
+      case 'home':
+        if (!sig.home) {
+          // Left the resting extreme — a rep attempt has begun.
+          this._state = sig.away ? 'reached_away' : 'away_pending';
+          this._reachedAway = sig.away;
+          this._cycleBodylineOk = sig.bodylineOk;
+          this._cycleConfidence = sig.confidence;
+        }
+        break;
+
+      case 'away_pending':
+        this._cycleConfidence = Math.min(this._cycleConfidence, sig.confidence);
+        if (sig.away) {
+          this._state = 'reached_away';
+          this._reachedAway = true;
+          this._cycleBodylineOk = sig.bodylineOk;
+        } else if (sig.home) {
+          // Returned home without reaching the working extreme → no-rep.
+          this._emit(t, false, NOREP.ROM, this._cycleConfidence, null);
+          this.norepCount += 1;
+          this._state = 'home';
+        }
+        break;
+
+      case 'reached_away':
+        if (!sig.bodylineOk) this._cycleBodylineOk = false;
+        this._cycleConfidence = Math.min(this._cycleConfidence, sig.confidence);
+        if (sig.home) {
+          // Full cycle complete → accepted rep. Bodyline is advisory only.
+          const advisory = (this.exercise === 'pushups' && !this._cycleBodylineOk) ? NOREP.BODYLINE : null;
+          this.count += 1;
+          this._emit(t, true, null, this._cycleConfidence, advisory);
+          this._state = 'home';
+        }
+        break;
+    }
+    return { count: this.count, state: this._state, norepCount: this.norepCount };
+  }
+
+  _emit(t, accepted, norep_reason, confidence, advisory) {
+    if (typeof this.onRepEvent === 'function') {
+      this.onRepEvent({ t, exercise: this.exercise, accepted, norep_reason, confidence, advisory });
+    }
+  }
+
+  reset() {
+    this.count = 0;
+    this.norepCount = 0;
+    this._state = 'unknown';
+    this._reachedAway = false;
+    this._cycleBodylineOk = true;
+    this._cycleConfidence = 1;
   }
 }

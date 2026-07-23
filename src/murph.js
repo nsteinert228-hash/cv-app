@@ -145,13 +145,8 @@ export class MurphAttempt {
       squats_completed: this.reps.squats,
       cv_session_data: this._buildSessionData(),
     });
-
-    // Attempt mile matching (may fail if Garmin hasn't synced yet)
-    try {
-      await data.matchMiles(this.attemptId);
-    } catch (err) {
-      console.warn('Mile matching deferred — Garmin data may not be synced yet:', err);
-    }
+    // Garmin mile-matching removed from MVP (Spec §1 decision 4); runs are
+    // tracked natively by the session engine (gpsTracker.js) instead.
   }
 
   abandon() {
@@ -305,16 +300,6 @@ export class MurphAttempt {
       throw new Error('Cannot submit local attempt to leaderboard');
     }
     return data.updateAttempt(this.attemptId, { submitted_to_leaderboard: true });
-  }
-
-  // ── Retry mile matching ──
-
-  async retryMileMatch() {
-    if (!this.attemptId || this.attemptId.startsWith('local-')) return null;
-    try {
-      await data.triggerGarminSync();
-    } catch {}
-    return data.matchMiles(this.attemptId);
   }
 }
 

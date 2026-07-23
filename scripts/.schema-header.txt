@@ -1,0 +1,17 @@
+-- ════════════════════════════════════════════════════════════════════
+-- Murph — FULL REFERENCE SCHEMA (post-migration 013)
+--
+-- GENERATED, not hand-maintained. This is a point-in-time reference of the
+-- public schema after applying migrations 001 → 013 (plus the pre-migration
+-- baseline tables workout_entries / user_preferences). It is NOT applied by
+-- `supabase db reset` — migrations are the source of truth. Regenerate with:
+--
+--   scripts/validate-migrations.sh --dump
+--
+-- (spins up a throwaway Postgres, applies the baseline + all migrations, and
+--  pg_dumps the public schema here). Replaces the old stale tracker-only file.
+--
+-- Auth objects (auth.users, auth.uid(), auth.role()) and the roles anon /
+-- authenticated / service_role are provided by Supabase at runtime.
+-- ════════════════════════════════════════════════════════════════════
+
