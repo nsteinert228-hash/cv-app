@@ -62,9 +62,14 @@ for f in "$ROOT"/supabase/migrations/0*.sql; do
   echo "  ✓ $(basename "$f")"
 done
 
-echo "── Idempotency: re-apply 013 ──"
-psql -f "$ROOT/supabase/migrations/013_murph_v2.sql" >/dev/null
-echo "  ✓ 013 re-applied cleanly"
+echo "── Idempotency: re-apply 013+ (in order) ──"
+# Migrations only ever run in ascending order; a later migration may override
+# an earlier one (015 drops a policy 013 creates), so the idempotency pass
+# re-applies the whole Murph tail in sequence — never an old one in isolation.
+for f in "$ROOT"/supabase/migrations/01[3-9]*.sql; do
+  psql -f "$f" >/dev/null
+  echo "  ✓ $(basename "$f") re-applied cleanly"
+done
 
 echo "── RLS + leaderboard assertion probe ──"
 psql >/dev/null <<'SQL'
@@ -86,6 +91,13 @@ INSERT INTO attempt_videos(attempt_id,part_index,storage_path,mime) VALUES ('ccc
 INSERT INTO gps_tracks(attempt_id,leg,distance_m,duration_seconds,samples) VALUES
  ('bbbbbbb2-0000-0000-0000-000000000002',1,1609.34,600,'[[0,40.0,-74.0,8,3.0]]'::jsonb),
  ('ccccccc3-0000-0000-0000-000000000003',1,1609.34,600,'[[0,41.0,-75.0,8,3.0]]'::jsonb);
+-- Review-redaction fixtures (015): judge decides Alice's public attempt.
+INSERT INTO auth.users(id) VALUES ('33333333-3333-3333-3333-333333333333') ON CONFLICT DO NOTHING;
+INSERT INTO reviewers(user_id, role) VALUES ('33333333-3333-3333-3333-333333333333','judge') ON CONFLICT DO NOTHING;
+INSERT INTO reviews(attempt_id, reviewer_id, claimed_at, decided_at, decision, watched, notes) VALUES
+ ('aaaaaaa1-0000-0000-0000-000000000001','33333333-3333-3333-3333-333333333333',
+  now() - interval '40 minutes', now(), 'verified',
+  '[{"part":0,"start_ms":0,"end_ms":30000}]'::jsonb, 'adjusted +2 pushups');
 
 SET ROLE anon; SET request.jwt.claim.sub = '';
 DO $$ DECLARE n int; r record; BEGIN
@@ -97,18 +109,33 @@ DO $$ DECLARE n int; r record; BEGIN
   SELECT count(*) INTO n FROM gps_tracks; ASSERT n=0, 'anon tracks=0 got '||n;
   ASSERT get_attempt_map('bbbbbbb2-0000-0000-0000-000000000002',1) IS NOT NULL, 'opted-in map visible';
   ASSERT get_attempt_map('ccccccc3-0000-0000-0000-000000000003',1) IS NULL, 'private map hidden';
+  SELECT count(*) INTO n FROM review_decisions; ASSERT n=0, 'anon review_decisions=0 got '||n;
   RAISE NOTICE 'ANON checks PASSED';
 END $$;
 RESET ROLE;
 
 SET ROLE authenticated; SET request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
-DO $$ DECLARE n int; BEGIN
+DO $$ DECLARE n int; d text; BEGIN
   SELECT count(*) INTO n FROM murph_attempts; ASSERT n=3, 'owner attempts=3 got '||n;
   UPDATE murph_attempts SET notes='edited' WHERE id='aaaaaaa1-0000-0000-0000-000000000001';
   SELECT count(*) INTO n FROM user_profiles; ASSERT n=1, 'owner profiles=1 got '||n;
   SELECT count(*) INTO n FROM attempt_videos; ASSERT n=1, 'owner videos=1 got '||n;
   SELECT count(*) INTO n FROM gps_tracks; ASSERT n=1, 'owner tracks=1 got '||n;
+  -- 015 redaction: owner reads decisions only via the view, never raw reviews.
+  SELECT count(*) INTO n FROM reviews; ASSERT n=0, 'owner direct reviews read must be 0, got '||n;
+  SELECT count(*) INTO n FROM review_decisions; ASSERT n=1, 'owner review_decisions=1 got '||n;
+  SELECT decision INTO d FROM review_decisions LIMIT 1; ASSERT d='verified', 'decision readable';
+  SELECT count(*) INTO n FROM information_schema.columns
+    WHERE table_name='review_decisions' AND column_name IN ('watched','reviewer_id','claimed_at');
+  ASSERT n=0, 'redacted columns leaked into review_decisions';
   RAISE NOTICE 'AUTHENTICATED (owner) checks PASSED';
+END $$;
+
+-- Non-owner (Bob) must see no one else's decisions.
+SET request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+DO $$ DECLARE n int; BEGIN
+  SELECT count(*) INTO n FROM review_decisions; ASSERT n=0, 'non-owner review_decisions=0 got '||n;
+  RAISE NOTICE 'AUTHENTICATED (non-owner redaction) checks PASSED';
 END $$;
 RESET ROLE;
 
