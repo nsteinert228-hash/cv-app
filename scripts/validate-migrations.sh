@@ -98,6 +98,11 @@ INSERT INTO reviews(attempt_id, reviewer_id, claimed_at, decided_at, decision, w
  ('aaaaaaa1-0000-0000-0000-000000000001','33333333-3333-3333-3333-333333333333',
   now() - interval '40 minutes', now(), 'verified',
   '[{"part":0,"start_ms":0,"end_ms":30000}]'::jsonb, 'adjusted +2 pushups');
+-- Rep-event ledger fixture (016) on Alice's private draft attempt.
+INSERT INTO attempt_rep_events(attempt_id, idx, t, exercise, video_part, video_offset_ms, accepted, norep_reason, confidence) VALUES
+ ('ccccccc3-0000-0000-0000-000000000003', 0, 61000, 'pullups', 0, 60000, true, NULL, 0.92),
+ ('ccccccc3-0000-0000-0000-000000000003', 1, 65000, 'pullups', 0, 64000, false, 'rom', 0.85)
+ON CONFLICT DO NOTHING;
 
 SET ROLE anon; SET request.jwt.claim.sub = '';
 DO $$ DECLARE n int; r record; BEGIN
@@ -110,6 +115,7 @@ DO $$ DECLARE n int; r record; BEGIN
   ASSERT get_attempt_map('bbbbbbb2-0000-0000-0000-000000000002',1) IS NOT NULL, 'opted-in map visible';
   ASSERT get_attempt_map('ccccccc3-0000-0000-0000-000000000003',1) IS NULL, 'private map hidden';
   SELECT count(*) INTO n FROM review_decisions; ASSERT n=0, 'anon review_decisions=0 got '||n;
+  SELECT count(*) INTO n FROM attempt_rep_events; ASSERT n=0, 'anon rep_events=0 got '||n;
   RAISE NOTICE 'ANON checks PASSED';
 END $$;
 RESET ROLE;
@@ -128,6 +134,8 @@ DO $$ DECLARE n int; d text; BEGIN
   SELECT count(*) INTO n FROM information_schema.columns
     WHERE table_name='review_decisions' AND column_name IN ('watched','reviewer_id','claimed_at');
   ASSERT n=0, 'redacted columns leaked into review_decisions';
+  -- 016: owner reads own rep events (Alice owns the ccc draft).
+  SELECT count(*) INTO n FROM attempt_rep_events; ASSERT n=2, 'owner rep_events=2 got '||n;
   RAISE NOTICE 'AUTHENTICATED (owner) checks PASSED';
 END $$;
 

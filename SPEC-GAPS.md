@@ -142,6 +142,42 @@ relevant code site.
   throwaway local Postgres with a Supabase shim (auth + roles + pre-migration
   baseline). It also covers `014` (guarded no-op without pg_cron).
 
+## Task 2
+
+### 2.1 Review logic + redaction
+
+- **No-rep watch-window size (§7.3) is unspecified** — chose 10 s centred on the
+  event; coverage validation allows a 500 ms epsilon per edge for player seek
+  rounding. Constants in `reviewLogic.WIN`.
+- **RECORDING_GAP windows** watch the first 30 s of the post-gap part (the spec
+  says "every RECORDING_GAP boundary" without a size).
+
+### 2.2 Edge functions round 2
+
+- **Added `attempt_rep_events` (migration 016) — a table §6.1 forgot.** §7.3
+  (jump-to-timestamp no-rep windows), §7.5 (per-rep confirm/overturn ticks) and
+  server-side watch-protocol validation all need the §6.6 rep ledger on the
+  server, but §6.1's DDL has no per-rep table. §9.2 classifies these as
+  operational data (no consent gate). Mirrors the client journal shape.
+- **Closed Task-1 integration gaps found while building 2.2:** segments, GPS
+  tracks and rep events were journaled locally but never persisted server-side
+  (finalize's plausibility metrics computed over empty sets), and
+  `attempt_videos.storage_path` lacked the file extension (video-url would have
+  signed a non-existent key). Now: `sessionUI._submit` upserts tracks/segments/
+  rep-events (idempotent; resume re-pushes), and finalize stores the real key.
+- **`needs_info` reply is a single text field** (`murph_attempts.
+  needs_info_response`, 016) — latest reply wins; the decided review row keeps
+  the reviewer's question for audit. Spec's loop is text-only MVP (§7.1).
+- **Appeal detection is derived, not stored:** a claim on a `tier='rejected'`
+  attempt back in `submitted` status *is* the appeal claim (`is_appeal=true`),
+  routed to a different reviewer (E9 admin fallback). Athletes trigger the
+  requeue via `review-action {action:'appeal'}`.
+- **finalize-submission now honor-caps at ≥2 integrity strikes** (§6.4/§8.5) —
+  missed in Task 1.
+- **export-labels matches rep events to segments by part + offset range** (the
+  ledger rows don't carry a segment id); label JSON field names match the
+  `repStandards` emission schema for the Python-repo handshake (§2.4).
+
 ## Post-Task-1 operations
 
 ### uTrain function cleanup (2026-07-13, beyond spec)

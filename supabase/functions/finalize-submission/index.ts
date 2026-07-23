@@ -30,21 +30,24 @@ Deno.serve(async (req) => {
     if (attempt.user_id !== user.id) return json({ error: "Forbidden" }, 403);
 
     // ── Verify storage objects exist for each part (Spec §6.4 step 4) ──
+    const ext = body.ext === "webm" ? "webm" : "mp4";
     if (video_sha256) {
       const { data: objects } = await service.storage.from(VIDEO_BUCKET).list(`attempts/${attempt_id}`);
       const names = new Set((objects || []).map((o: { name: string }) => o.name));
       for (const p of parts) {
-        const fname = `part-${p.part}.${attempt.run_source === "treadmill" ? "mp4" : (body.ext || "mp4")}`;
-        if (p.size > 0 && !names.has(fname) && !names.has(`part-${p.part}.webm`) && !names.has(`part-${p.part}.mp4`)) {
+        if (p.size > 0 && !names.has(`part-${p.part}.${ext}`) &&
+            !names.has(`part-${p.part}.webm`) && !names.has(`part-${p.part}.mp4`)) {
           return json({ error: `Upload incomplete: missing part ${p.part}` }, 400);
         }
       }
-      // Record/refresh the video rows.
+      // Record/refresh the video rows. storage_path must carry the extension —
+      // it is the exact object key that video-url signs (§7.4).
       for (const p of parts) {
         await service.from("attempt_videos").upsert({
           attempt_id, part_index: p.part,
-          storage_path: `attempts/${attempt_id}/part-${p.part}`,
-          mime: body.mime || "video/mp4", bytes: p.size, sha256: p.hash,
+          storage_path: `attempts/${attempt_id}/part-${p.part}.${ext}`,
+          mime: body.mime || (ext === "webm" ? "video/webm" : "video/mp4"),
+          bytes: p.size, sha256: p.hash,
           hash_scheme: hash_scheme || "chunked-sha256-v1", status: "complete",
         }, { onConflict: "attempt_id,part_index" });
       }
@@ -80,9 +83,14 @@ Deno.serve(async (req) => {
       vestStandard: attempt.vest_standard, partition: attempt.division_partition,
     };
 
+    // §8.5: two integrity strikes → all future submissions honor-capped
+    // pending admin review.
+    const strikes = (profile && (profile as Record<string, any>).integrity_strikes) || 0;
+    const honorCapped = !!attempt.honor_capped || strikes >= 2;
+
     const { update, lockDob } = buildFinalizeUpdate({
       profile: profile || {}, declaration, metrics, captureFlags,
-      honorCapped: attempt.honor_capped,
+      honorCapped,
       serverStartedAt: attempt.server_started_at, serverFinishedAt: attempt.server_finished_at,
       clientTotalSeconds: attempt.total_time_seconds, events: events || [],
       duplicateVideo, thresholds, asOf: new Date(),
