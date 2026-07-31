@@ -55,8 +55,10 @@ export async function deleteAttemptData(service: any, attemptId: string) {
       }
     } catch (_e) { /* bucket may not exist yet */ }
   }
-  // GPS samples + segments gone; video rows → 'deleted' tombstones.
+  // GPS samples + segments + rep-event ledger (016) gone; video rows →
+  // 'deleted' tombstones. Rep events are video-derived — §9.4 removes them.
   await service.from("gps_tracks").delete().eq("attempt_id", attemptId);
   await service.from("attempt_segments").delete().eq("attempt_id", attemptId);
+  await service.from("attempt_rep_events").delete().eq("attempt_id", attemptId);
   await service.from("attempt_videos").update({ status: "deleted", storage_path: "" }).eq("attempt_id", attemptId);
 }

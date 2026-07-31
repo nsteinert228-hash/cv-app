@@ -13,6 +13,7 @@ import { getUser, serviceClient, reviewerRole, json, preflight } from "../_share
 import {
   assembleWatchList, validateCoverage, canClaim, canDecide, activeClaim,
   applyDecision, canAppeal, appealReviewerOk, strikesAfterRejection,
+  CLAIM_EXPIRY_MS,
 } from "../../../src/reviewLogic.js";
 
 Deno.serve(async (req) => {
@@ -44,6 +45,19 @@ Deno.serve(async (req) => {
       const claimable = canClaim({ attempt, reviews: reviews || [], reviewerId: user.id, nowMs });
       if (!claimable.ok) return json({ error: claimable.reason }, claimable.reason === "own_attempt" ? 403 : 409);
 
+      // Idempotent re-claim: if this reviewer already holds the active claim
+      // (console reload, needs_info requeue), return it — don't insert a dup.
+      const held = activeClaim(reviews || [], nowMs);
+      if (held && held.reviewer_id === user.id) {
+        return json({ claimed: true, review_id: held.id, is_appeal: held.is_appeal, watch_list: await buildWatchList(service, attempt) });
+      }
+
+      // Sweep expired undecided claims so the 017 one-active-claim unique
+      // index can accept a fresh row (audit trade-off: SPEC-GAPS 2.5).
+      await service.from("reviews").delete()
+        .eq("attempt_id", attempt_id).is("decided_at", null)
+        .lt("claimed_at", new Date(nowMs - CLAIM_EXPIRY_MS).toISOString());
+
       // Appeal routing (§7.1/E9): a rejected attempt back in the queue is an
       // appeal — it must go to a different reviewer than the original decider.
       let isAppeal = false;
@@ -59,10 +73,15 @@ Deno.serve(async (req) => {
         }
       }
 
+      // The insert is the race arbiter: the 017 partial unique index allows
+      // one undecided row per attempt — the concurrent loser gets 23505.
       const { data: review, error: insErr } = await service.from("reviews")
         .insert({ attempt_id, reviewer_id: user.id, claimed_at: nowIso, is_appeal: isAppeal })
         .select().single();
-      if (insErr) return json({ error: insErr.message }, 500);
+      if (insErr) {
+        if ((insErr as { code?: string }).code === "23505") return json({ error: "claimed_by_other" }, 409);
+        return json({ error: insErr.message }, 500);
+      }
       await service.from("murph_attempts").update({ status: "in_review" }).eq("id", attempt_id);
 
       return json({ claimed: true, review_id: review.id, is_appeal: isAppeal, watch_list: await buildWatchList(service, attempt) });
