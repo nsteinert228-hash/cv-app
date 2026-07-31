@@ -15,7 +15,7 @@
    activate handler purges older caches so updates land in one cycle.
    ════════════════════════════════════════════════════ */
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = `murph-shell-${CACHE_VERSION}`;
 
 // Minimal boot shell precached on install so first paint works offline.
@@ -23,9 +23,9 @@ const PRECACHE = [
   './',
   './index.html',
   './manifest.json',
-  './src/tokens.css?v=1',
-  './src/murphApp.css?v=1',
-  './src/murphApp.js?v=1',
+  './src/tokens.css?v=2',
+  './src/murphApp.css?v=2',
+  './src/murphApp.js?v=2',
   './src/brand.js',
   './icons/icon-192.png',
 ];

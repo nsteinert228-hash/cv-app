@@ -7,7 +7,7 @@ import { getSupabaseClient, isSupabaseConfigured } from './supabase.js';
 import { onAuthStateChange, signIn, signUp, signOut, getUser } from './auth.js';
 import { isAdult } from './divisions.js';
 import { getConsentState, grantSignupConsents } from './consent.js';
-import { updateProfile, getProfile } from './murphData.js';
+import { updateProfile, getProfile, getMyReviewerRole } from './murphData.js';
 
 const PENDING_PROFILE_KEY = 'murph-pending-profile';
 
@@ -20,6 +20,8 @@ const ROUTES = {
   attempts:{ path: './myAttempts.js',    fn: 'mountMyAttempts',   title: 'My Attempts',  auth: true },
   profile: { path: './profileView.js',   fn: 'mountProfile',      title: 'Profile',      auth: true },
   attempt: { path: './attemptDetail.js', fn: 'mountAttemptDetail',title: 'Attempt' },
+  review:  { path: './reviewConsole.js', fn: 'mountReviewConsole', title: 'Review',       auth: true },
+  admin:   { path: './adminPanel.js',    fn: 'mountAdminPanel',    title: 'Admin',        auth: true },
 };
 
 let _currentUser = null;
@@ -238,6 +240,17 @@ function openAuthModal() {
 function applyAuthState(user) {
   _currentUser = user;
   document.querySelectorAll('.auth-only').forEach((el) => { el.hidden = !user; });
+  // Review/Admin nav is role-gated (reviewers self-read RLS): hidden until
+  // the reviewers row confirms. Routes + views re-check independently.
+  document.querySelectorAll('.reviewer-only, .admin-only').forEach((el) => { el.hidden = true; });
+  if (user) {
+    getMyReviewerRole().then((role) => {
+      if (role && _currentUser?.id === user.id) {
+        document.querySelectorAll('.reviewer-only').forEach((el) => { el.hidden = false; });
+        if (role === 'admin') document.querySelectorAll('.admin-only').forEach((el) => { el.hidden = false; });
+      }
+    }).catch(() => {});
+  }
   const authBtn = document.getElementById('authBtn');
   if (authBtn) {
     authBtn.textContent = user ? 'Sign out' : 'Sign in';

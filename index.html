@@ -11,8 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="src/tokens.css?v=1">
-  <link rel="stylesheet" href="src/murphApp.css?v=1">
+  <link rel="stylesheet" href="src/tokens.css?v=2">
+  <link rel="stylesheet" href="src/murphApp.css?v=2">
 </head>
 <body>
   <a class="skip-link" href="#appRoot">Skip to content</a>
@@ -35,6 +35,8 @@
       <a class="nav-link" data-route="log" href="#/log">Log a time</a>
       <a class="nav-link auth-only" data-route="attempts" href="#/attempts" hidden>My Attempts</a>
       <a class="nav-link auth-only" data-route="profile" href="#/profile" hidden>Profile</a>
+      <a class="nav-link reviewer-only" data-route="review" href="#/review" hidden>Review</a>
+      <a class="nav-link admin-only" data-route="admin" href="#/admin" hidden>Admin</a>
     </nav>
     <div class="app-auth" id="appAuth">
       <button class="btn btn-ghost" id="authBtn" type="button">Sign in</button>
@@ -51,7 +53,7 @@
        lazily only when entering the Record flow (see src/libLoader.js) so
        the board stays fast and Lighthouse-friendly. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script type="module" src="src/murphApp.js?v=1"></script>
+  <script type="module" src="src/murphApp.js?v=2"></script>
 
   <script>
     // Boot loading-screen rotator (dismissed by murphApp.js once mounted).

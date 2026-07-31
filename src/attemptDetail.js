@@ -49,10 +49,33 @@ export async function mountAttemptDetail(container, ctx) {
 
       ${a.map_opt_in ? '<div class="card"><h3>Route</h3><canvas id="mapCanvas" width="300" height="180" style="width:100%;max-width:300px;background:var(--bg-surface-2);border-radius:var(--radius-inner)"></canvas></div>' : ''}
       <p class="field-hint text-center">Video is private and never shown here. (§9.3)</p>
+      ${ctx.user && !isOwner ? `
+      <div class="text-center">
+        <button class="link-btn muted" id="reportBtn" type="button" style="background:none;border:none;cursor:pointer;font-size:var(--text-sm)">Report this entry</button>
+        <div id="reportForm" class="card" hidden>
+          <div class="field"><label class="field-label" for="reportReason">What's wrong with this entry?</label>
+            <textarea class="field-input" id="reportReason" rows="2" maxlength="500"></textarea></div>
+          <button class="btn btn-primary" id="reportSubmit" type="button">Send report</button>
+        </div>
+      </div>` : ''}
     </section>`;
 
   container.querySelector('#backBtn').addEventListener('click', () => ctx.navigate('board'));
   if (a.map_opt_in) drawRouteMap(container, id);
+  // Report → entry_reports → admin panel (§8.6).
+  container.querySelector('#reportBtn')?.addEventListener('click', () => {
+    container.querySelector('#reportForm').hidden = false;
+  });
+  container.querySelector('#reportSubmit')?.addEventListener('click', async () => {
+    const reason = container.querySelector('#reportReason').value.trim();
+    if (!reason) return;
+    try {
+      await data.reportEntry(id, reason);
+      container.querySelector('#reportForm').innerHTML = '<p class="muted">Thanks — an admin will take a look.</p>';
+    } catch {
+      ctx.toast('Report failed — try again.', 'error');
+    }
+  });
   return () => {};
 }
 
