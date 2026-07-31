@@ -247,9 +247,11 @@ relevant code site.
   needs_info round-trip, claim lockout + expiry reclaim, reject → appeal →
   different-reviewer verify, hide/unhide flag semantics, labels-v1 export
   validated against docs/labels-format.md, delete-while-in-review tombstone,
-  zero video elements on public pages. Remaining 2.5 items are human/device:
-  the console UI walk (seeded attempt "B-console") and a real recorded
-  attempt (Task 3 hardware QA).
+  zero video elements on public pages.
+- **Console UI walk completed 2026-07-31** (Nick, production): claimed
+  "B-console", 14 watched intervals logged, 2 video-url issuances in the
+  access log, verified → locked → on board. **Task 2 gate CLOSED** except the
+  one item that needs hardware: a real recorded attempt end-to-end (Task 3).
 
 ## Post-Task-1 operations
 
