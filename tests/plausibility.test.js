@@ -3,6 +3,7 @@ import {
   FLAGS, SEVERITY, DEFAULT_THRESHOLDS, severityOf, makeFlag, isKnownFlag,
   isBlocking, highestSeverity, isExtraordinaryUnreviewed,
   computePlausibilityFlags, validateHonorTime,
+  addAdminHidden, removeAdminHidden,
 } from '../src/plausibility.js';
 
 // The authoritative §6.3 registry — this test is the "mirror": if a code or
@@ -14,6 +15,7 @@ const EXPECTED_SEVERITY = {
   GPS_TELEPORT: 'review', RUN_LOOP_MISMATCH: 'info', RUN_MANUAL_END: 'review',
   RECORDING_GAP: 'review', DETECTION_DEGRADED: 'info', DETECTION_DISABLED: 'review',
   INCOMPLETE_WORK: 'block', EVICTION_RISK: 'info', DOB_EDIT: 'review', BYSTANDER: 'review',
+  ADMIN_HIDDEN: 'block', // moderation (§8.6), not §6.3 plausibility
 };
 
 describe('plausibility — flag registry (Spec §6.3)', () => {
@@ -29,9 +31,9 @@ describe('plausibility — flag registry (Spec §6.3)', () => {
     }
   });
 
-  it('block-severity flags are exactly DUPLICATE_VIDEO and INCOMPLETE_WORK', () => {
+  it('block-severity flags are exactly ADMIN_HIDDEN, DUPLICATE_VIDEO and INCOMPLETE_WORK', () => {
     const block = Object.keys(FLAGS).filter((c) => FLAGS[c].severity === SEVERITY.BLOCK).sort();
-    expect(block).toEqual(['DUPLICATE_VIDEO', 'INCOMPLETE_WORK']);
+    expect(block).toEqual(['ADMIN_HIDDEN', 'DUPLICATE_VIDEO', 'INCOMPLETE_WORK']);
   });
 
   it('makeFlag stamps severity; unknown codes default to review', () => {
@@ -111,5 +113,32 @@ describe('plausibility — validateHonorTime (only hard rule)', () => {
     expect(validateHonorTime(14 * 60)).toBeTruthy();   // 14:00 too fast
     expect(validateHonorTime(45 * 60)).toBeNull();      // 45:00 ok
     expect(validateHonorTime(7 * 3600)).toBeTruthy();   // 7h too slow
+  });
+});
+
+describe('plausibility — moderation flag surgery (§8.6)', () => {
+  it('addAdminHidden appends a block flag with reason + admin id, idempotently', () => {
+    const once = addAdminHidden([], 'spam', 'admin-1', 'T1');
+    expect(once).toHaveLength(1);
+    expect(once[0]).toMatchObject({ code: 'ADMIN_HIDDEN', severity: 'block', detail: { reason: 'spam', by: 'admin-1' }, at: 'T1' });
+    const twice = addAdminHidden(once, 'still spam', 'admin-2', 'T2');
+    expect(twice.filter((f) => f.code === 'ADMIN_HIDDEN')).toHaveLength(1);
+    expect(twice[twice.length - 1].detail.reason).toBe('still spam');
+  });
+
+  it('preserves other flags and truncates absurd reasons', () => {
+    const base = [makeFlag('GPS_GAP')];
+    const flags = addAdminHidden(base, 'x'.repeat(600), 'a', 'T');
+    expect(flags[0].code).toBe('GPS_GAP');
+    expect(flags[1].detail.reason).toHaveLength(500);
+  });
+
+  it('removeAdminHidden strips only ADMIN_HIDDEN — other block flags still block', () => {
+    const flags = addAdminHidden([makeFlag('DUPLICATE_VIDEO')], 'reported', 'a', 'T');
+    expect(isBlocking(flags)).toBe(true);
+    const remaining = removeAdminHidden(flags);
+    expect(remaining.map((f) => f.code)).toEqual(['DUPLICATE_VIDEO']);
+    expect(isBlocking(remaining)).toBe(true);
+    expect(isBlocking(removeAdminHidden(addAdminHidden([], 'oops', 'a', 'T')))).toBe(false);
   });
 });

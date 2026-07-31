@@ -251,6 +251,167 @@ export async function getVideoUrl(attemptId, part) {
   return _callEdgeFunction('video-url', { attempt_id: attemptId, part });
 }
 
+// ── Review console reads (Spec §7.2, §7.3) ──
+// All of these ride the reviewer-read RLS policies from 013/016 — a
+// non-reviewer gets empty results, not errors, so callers gate on role first.
+
+// The caller's reviewers row ('judge' | 'admin'), or null (self-read RLS).
+export async function getMyReviewerRole() {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const session = await _getSession();
+  if (!session) return null;
+  const { data } = await client
+    .from('reviewers').select('role').eq('user_id', session.user.id).maybeSingle();
+  return data ? data.role : null;
+}
+
+// Queue: submitted/in_review attempts oldest-first (§7.2), plus each
+// attempt's reviews so the console can show claim locks and appeal state.
+export async function getReviewQueue() {
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const { data: attempts } = await client
+    .from('murph_attempts')
+    .select('*')
+    .in('status', ['submitted', 'in_review'])
+    .neq('tier', 'honor')
+    .order('server_finished_at', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: true });
+  if (!attempts || !attempts.length) return [];
+  const { data: reviews } = await client
+    .from('reviews')
+    .select('*')
+    .in('attempt_id', attempts.map((a) => a.id));
+  const byAttempt = new Map();
+  for (const r of reviews || []) {
+    if (!byAttempt.has(r.attempt_id)) byAttempt.set(r.attempt_id, []);
+    byAttempt.get(r.attempt_id).push(r);
+  }
+  return attempts.map((a) => ({ ...a, reviews: byAttempt.get(a.id) || [] }));
+}
+
+// Everything the review workspace needs for one attempt, in one round trip.
+export async function getAttemptChildren(attemptId) {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const [segments, repEvents, videos, reviews, tracks] = await Promise.all([
+    client.from('attempt_segments').select('*').eq('attempt_id', attemptId).order('seq'),
+    client.from('attempt_rep_events').select('*').eq('attempt_id', attemptId).order('idx'),
+    client.from('attempt_videos').select('*').eq('attempt_id', attemptId).order('part_index'),
+    client.from('reviews').select('*').eq('attempt_id', attemptId).order('claimed_at', { ascending: false }),
+    // meta only — samples stay behind the get_attempt_map RPC
+    client.from('gps_tracks').select('leg, distance_m, duration_seconds, sample_count, rejected_count, flags').eq('attempt_id', attemptId).order('leg'),
+  ]);
+  return {
+    segments: segments.data || [],
+    repEvents: repEvents.data || [],
+    videos: videos.data || [],
+    reviews: reviews.data || [],
+    tracks: tracks.data || [],
+  };
+}
+
+// ── Admin panel (Spec §4.8, §8.6) ──
+// Table ops ride the is_admin() RLS policies from 013; privileged moves
+// (hide/ban/strikes) go through the admin-action edge function.
+
+export async function adminAction(payload) {
+  return _callEdgeFunction('admin-action', payload);
+}
+
+// Any signed-in user may report an entry (§8.6).
+export async function reportEntry(attemptId, reason) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const session = await _getSession();
+  if (!session) throw new Error('Not authenticated');
+  const { error } = await client.from('entry_reports').insert({
+    attempt_id: attemptId, reporter_id: session.user.id, reason: String(reason).slice(0, 500),
+  });
+  if (error) throw error;
+}
+
+export async function getReports() {
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const { data } = await client
+    .from('entry_reports')
+    .select('*, murph_attempts(id, user_id, display_name_snapshot, total_time_seconds, tier, submitted_to_leaderboard, flags)')
+    .order('created_at', { ascending: true });
+  return data || [];
+}
+
+export async function resolveReport(reportId, resolution) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const session = await _getSession();
+  const { error } = await client.from('entry_reports')
+    .update({ resolution: String(resolution).slice(0, 500), resolved_by: session?.user?.id })
+    .eq('id', reportId);
+  if (error) throw error;
+}
+
+export async function listReviewers() {
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const { data: rows } = await client.from('reviewers').select('*').order('created_at');
+  if (!rows || !rows.length) return [];
+  const { data: profiles } = await client
+    .from('user_profiles').select('user_id, display_name')
+    .in('user_id', rows.map((r) => r.user_id));
+  const names = new Map((profiles || []).map((p) => [p.user_id, p.display_name]));
+  return rows.map((r) => ({ ...r, display_name: names.get(r.user_id) || null }));
+}
+
+export async function upsertReviewer(userId, role) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const session = await _getSession();
+  const { error } = await client.from('reviewers')
+    .upsert({ user_id: userId, role, added_by: session?.user?.id }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+
+export async function removeReviewer(userId) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const { error } = await client.from('reviewers').delete().eq('user_id', userId);
+  if (error) throw error;
+}
+
+export async function searchProfiles(q) {
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const { data } = await client
+    .from('user_profiles')
+    .select('user_id, display_name, integrity_strikes, created_at')
+    .ilike('display_name', `%${q}%`)
+    .limit(20);
+  return data || [];
+}
+
+export async function getAppConfig() {
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const { data } = await client.from('app_config').select('*').order('key');
+  return data || [];
+}
+
+export async function setAppConfig(key, value) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const { error } = await client.from('app_config').update({ value }).eq('key', key);
+  if (error) throw error;
+}
+
+export async function upsertEvent(fields) {
+  const client = getSupabaseClient();
+  if (!client) throw new Error('Supabase not configured');
+  const { error } = await client.from('events').upsert(fields, { onConflict: 'slug' });
+  if (error) throw error;
+}
+
 // ── Session engine edge functions (Spec §5.1, §6.4) ──
 // session-event records server timestamps + guards duplicate sessions (E2);
 // finalize-submission runs plausibility, denormalizes, sets tier/visibility.

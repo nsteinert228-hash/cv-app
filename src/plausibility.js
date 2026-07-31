@@ -39,6 +39,9 @@ export const FLAGS = {
   EVICTION_RISK: { severity: SEVERITY.INFO, label: 'Eviction risk', description: 'Journal at risk of storage eviction before upload.' },
   DOB_EDIT: { severity: SEVERITY.REVIEW, label: 'DOB edit', description: 'Date of birth changed after first submission.' },
   BYSTANDER: { severity: SEVERITY.REVIEW, label: 'Bystander', description: 'Possible bystanders in frame — routed to admin.' },
+
+  // ── Moderation (admin-action, §8.6) ──
+  ADMIN_HIDDEN: { severity: SEVERITY.BLOCK, label: 'Hidden by admin', description: 'Removed from boards by an admin (reason in detail).' },
 };
 
 // Default thresholds — MIRROR the app_config seeds in migration 013 (§6.3).
@@ -76,6 +79,21 @@ export function highestSeverity(flags = []) {
   let max = -1;
   for (const f of flags) max = Math.max(max, SEVERITY_RANK[severityOf(f.code)] ?? 0);
   return max < 0 ? null : Object.keys(SEVERITY_RANK).find((k) => SEVERITY_RANK[k] === max);
+}
+
+// ── Moderation flag surgery (§8.6) — pure, shared by admin-action ────
+// Hide appends ADMIN_HIDDEN (idempotent: replaces a prior one); unhide
+// removes it. Board eligibility after unhide is the caller's decision —
+// other block-severity flags (e.g. DUPLICATE_VIDEO) still keep it off.
+export function addAdminHidden(flags = [], reason = '', by = null, atIso = new Date().toISOString()) {
+  return [
+    ...flags.filter((f) => f && f.code !== 'ADMIN_HIDDEN'),
+    makeFlag('ADMIN_HIDDEN', { reason: String(reason || '').slice(0, 500), by }, atIso),
+  ];
+}
+
+export function removeAdminHidden(flags = []) {
+  return flags.filter((f) => f && f.code !== 'ADMIN_HIDDEN');
 }
 
 // "Unreviewed extraordinary time" neutral marker (Spec §6.3, §8.3): honor

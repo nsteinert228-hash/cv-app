@@ -178,6 +178,54 @@ relevant code site.
   ledger rows don't carry a segment id); label JSON field names match the
   `repStandards` emission schema for the Python-repo handshake (§2.4).
 
+### 2.1 Review console UI
+
+- **Division-downgrade "offer" flow (§7.3) is folded into verify-with-
+  adjustment.** The spec sketches an athlete-confirmable downgrade without full
+  re-review, but `review-action` has no offer/confirm action and no place to
+  park a pending offer. MVP behavior: the judge adjusts division fields in the
+  Verify panel (note required, athlete sees it via `review_decisions`), or
+  rejects with `wrong_division` if the athlete should decide. A real
+  offer/confirm round-trip is post-MVP server work.
+- **Watched-interval tracking is wall-clock anchored** (`WatchTracker`,
+  `reviewConsole.js`): a tick only extends the open interval if media advanced
+  ≤ wall-elapsed × playback-rate + 1.5 s slack; seeks/pauses/part-switches
+  split. Watching at 8× counts as watched — §7.3 offers 8× explicitly.
+- **Claiming happens in the workspace, not the queue.** The queue's Review
+  button navigates; the workspace shows a Claim button when no active claim is
+  held. Avoids accidental claims on deep links/reloads, and avoids the
+  duplicate-review-row wart of re-claiming an attempt you already hold
+  (`review-action` inserts a fresh row per claim).
+- **The console derives the watch list locally** with the same shared
+  `assembleWatchList` inputs the server uses on decide (segments by seq, rep
+  events by idx, attempt flags) rather than caching the claim response — one
+  code path, no stale-list drift; the server remains authoritative at decide.
+- **Client pre-checks mirror server rules but are stricter in one place:** any
+  adjustment (including division) requires a note client-side; the server only
+  forces notes for rep-count adjustments. Shortfall pre-check assumes the
+  default `max_rep_shortfall_pct = 2` (the config value is server-read only).
+
+### 2.3 Moderation & admin
+
+- **Added `admin-action` edge function** (not in §12.2's list). Hide/ban/strike-
+  reset need service-role power: 013 has no admin UPDATE policy on
+  `murph_attempts` (deliberate — reviewers/admins read, decisions flow through
+  functions), and bans use the auth admin API. Events/config/reviewers/reports
+  CRUD ride the existing `is_admin()` RLS directly from the client.
+- **Added `ADMIN_HIDDEN` (severity block) to the flag registry.** §8.6 says
+  "hide (`submitted_to_leaderboard=false` + reason)" but gives the reason no
+  home; a registry flag `{reason, by}` keeps the §6.1 block-visibility
+  semantics coherent (verify-after-unhide etc. reuse `isBlocking`). It's a
+  moderation flag, not a §6.3 plausibility code — noted in the registry test.
+- **Unban does not auto-unhide entries.** Ban hides all board entries (spec);
+  lifting a ban restores none — unhide is per-entry and deliberate, since the
+  hides may predate or outlive the ban reason.
+- **Reviewer/judge addition is by display-name search**, not email — the
+  client can't query `auth.users`, and `user_profiles` is reviewer-readable.
+  A user must have set a display name before they can be made a judge.
+- **Admin reason inputs use `prompt()`** — deliberate MVP shortcut on an
+  admin-only surface; athlete-facing surfaces use proper forms.
+
 ## Post-Task-1 operations
 
 ### uTrain function cleanup (2026-07-13, beyond spec)

@@ -1,0 +1,75 @@
+{
+  "schema_version": "labels-v1",
+  "attempt_id": "00000000-0000-4000-8000-000000000001",
+  "exported_at": "2026-07-31T12:00:00.000Z",
+  "segment": {
+    "seq": 0,
+    "exercise": "pullups",
+    "video_part": 0,
+    "video_offset_start_ms": 41250,
+    "video_offset_end_ms": 322800,
+    "pose_quality": 0.91,
+    "keypoints_path": "keypoints/00000000-0000-4000-8000-000000000001/segment-0.jsonl"
+  },
+  "counts": {
+    "ai": 24,
+    "ai_norep": 2,
+    "athlete_claimed": 25,
+    "human_verified": 24
+  },
+  "decision": {
+    "decision": "verified",
+    "decided_at": "2026-07-30T18:40:12.000Z",
+    "is_appeal": false
+  },
+  "rep_events": [
+    {
+      "idx": 0,
+      "t": 41890,
+      "exercise": "pullups",
+      "video_part": 0,
+      "video_offset_ms": 43120,
+      "accepted": true,
+      "norep_reason": null,
+      "confidence": 0.94,
+      "advisory": null,
+      "reviewer_judgment": null
+    },
+    {
+      "idx": 1,
+      "t": 45010,
+      "exercise": "pullups",
+      "video_part": 0,
+      "video_offset_ms": 46240,
+      "accepted": false,
+      "norep_reason": "rom",
+      "confidence": 0.88,
+      "advisory": null,
+      "reviewer_judgment": "confirmed"
+    },
+    {
+      "idx": 2,
+      "t": 48770,
+      "exercise": "pullups",
+      "video_part": 0,
+      "video_offset_ms": 50000,
+      "accepted": false,
+      "norep_reason": "rom",
+      "confidence": 0.61,
+      "advisory": null,
+      "reviewer_judgment": "overturned"
+    },
+    {
+      "idx": 3,
+      "t": 52400,
+      "exercise": "pullups",
+      "video_part": 0,
+      "video_offset_ms": 53630,
+      "accepted": true,
+      "norep_reason": null,
+      "confidence": 0.9,
+      "advisory": "bodyline",
+      "reviewer_judgment": null
+    }
+  ]
+}
