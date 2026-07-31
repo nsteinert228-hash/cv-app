@@ -226,6 +226,31 @@ relevant code site.
 - **Admin reason inputs use `prompt()`** — deliberate MVP shortcut on an
   admin-only surface; athlete-facing surfaces use proper forms.
 
+### 2.5 Staging gate findings (2026-07-31, scripts/seed-e2e-review.mjs)
+
+- **Claim race was real and is now DB-enforced (migration 017).** The gate's
+  concurrent-claim test produced TWO winners: review-action's check-then-insert
+  let both judges pass `canClaim()` before either row landed, and the loser's
+  orphaned undecided row then locked the attempt for 30 min against everyone.
+  Fix: partial unique index (one undecided review per attempt) makes the
+  insert the race arbiter (23505 → 409 `claimed_by_other`); claim now sweeps
+  expired undecided rows first and re-claims idempotently when the caller
+  already holds the claim. **Trade-off:** deleting expired undecided claims
+  loses the "claimed but walked away" audit trail — accepted for MVP.
+- **delete-attempt predated the 016 rep-event ledger** and left
+  `attempt_rep_events` behind on §9.4 deletion (video-derived data). Fixed in
+  `deleteAttemptData` (shared with retention-sweep); both redeployed.
+- **Gate coverage:** everything scriptable in plan 2.5 passed against
+  production — auth matrix (anon 401 / athlete 403 / own-attempt 403 with
+  role / judge vs admin on review-action, video-url, admin-action,
+  export-labels), watch-protocol 422 enforcement, verify-with-adjustment,
+  needs_info round-trip, claim lockout + expiry reclaim, reject → appeal →
+  different-reviewer verify, hide/unhide flag semantics, labels-v1 export
+  validated against docs/labels-format.md, delete-while-in-review tombstone,
+  zero video elements on public pages. Remaining 2.5 items are human/device:
+  the console UI walk (seeded attempt "B-console") and a real recorded
+  attempt (Task 3 hardware QA).
+
 ## Post-Task-1 operations
 
 ### uTrain function cleanup (2026-07-13, beyond spec)
