@@ -406,7 +406,13 @@ Every decision yields, per segment: human-verified rep count + per-rep no-rep ju
 
 ### 8.1 Divisions & filters
 
-Primary division (mutually exclusive): **Vest (Rx)** — 20 lb men / 14 lb women minimum; **Vest (light)** — any lesser vest; **No vest**. Cross-cut filters: partition (unbroken/partitioned), sex (M/F; "prefer not" excluded from sex-filtered views, included in overall), age bracket (open/35-39/40-44/45-49/50-54/55+, frozen at submission from locked DOB), country. "Unbroken" = strict 100→200→300 order, no interleaving (segments ledger proves it for verified; honor takes your word with no badge).
+> **AMENDED 2026-08-01 — divisions removed.** No vest divisions, no treadmill
+> recording path, no unbroken/partitioned split: there is one way to do a
+> Murph, and everyone ranks on one scale. Only the demographic filters below
+> survive. Vest/partition/treadmill language elsewhere in this spec is void;
+> migration 018 removed them from the RPC and normalized existing rows.
+
+Filters: sex (M/F; "prefer not" excluded from sex-filtered views, included in overall), age bracket (open/35-39/40-44/45-49/50-54/55+, frozen at submission from locked DOB), country.
 
 ### 8.2 Boards
 

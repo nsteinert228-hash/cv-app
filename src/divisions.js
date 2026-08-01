@@ -1,54 +1,12 @@
 // ════════════════════════════════════════════════════════════════════
-// divisions.js — division rules, vest standards, age brackets, units, and
-// the display-name profanity filter (Spec §8.1, §4.6, E16, E17).
-// Pure functions; unit-tested.
+// divisions.js — age brackets, units, and the display-name profanity
+// filter (Spec §8.1 as amended 2026-08-01, §4.6). Pure functions; unit-
+// tested. DECISION 2026-08-01: competitive divisions removed — no vest,
+// no treadmill path, no unbroken/partitioned split. One way to Murph;
+// sex / age-bracket / country remain as demographic board filters.
 // ════════════════════════════════════════════════════════════════════
 
-export const KG_TO_LB = 2.2046226218;
-
-export const VEST_RX_MEN_LB = 20;
-export const VEST_RX_WOMEN_LB = 14;
-
 export const AGE_BRACKETS = ['open', '35-39', '40-44', '45-49', '50-54', '55+'];
-
-export function kgToLb(kg) { return kg * KG_TO_LB; }
-
-// Normalise a vest-weight input to pounds (E16: kg accepted, stored as lb).
-export function vestWeightToLb(value, unit = 'lb') {
-  const v = Number(value);
-  if (!isFinite(v)) return null;
-  return unit === 'kg' ? v * KG_TO_LB : v;
-}
-
-// Effective vest standard: declared sex, or the explicitly-chosen standard
-// when sex is "prefer not" (E17). Returns 'M' | 'F' | null.
-export function effectiveVestStandard({ sex, vestStandard } = {}) {
-  if (sex === 'M' || sex === 'F') return sex;
-  if (vestStandard === 'M' || vestStandard === 'F') return vestStandard;
-  return null;
-}
-
-export function vestRxThresholdLb(standard) {
-  return standard === 'F' ? VEST_RX_WOMEN_LB : VEST_RX_MEN_LB;
-}
-
-// Primary division: 'rx' | 'light' | 'none' (Spec §8.1).
-export function vestDivision({ vest, weightLb, sex, vestStandard } = {}) {
-  if (!vest) return 'none';
-  const standard = effectiveVestStandard({ sex, vestStandard });
-  const threshold = vestRxThresholdLb(standard);
-  return (weightLb != null && weightLb >= threshold) ? 'rx' : 'light';
-}
-
-// E17: a "prefer not" athlete must pick a vest standard to enter a vest
-// division. Returns an error string or null.
-export function validateVestDeclaration({ vest, sex, vestStandard } = {}) {
-  if (!vest) return null;
-  if (sex !== 'M' && sex !== 'F' && vestStandard !== 'M' && vestStandard !== 'F') {
-    return 'Choose which vest standard (men’s 20 lb / women’s 14 lb) you’re lifting to.';
-  }
-  return null;
-}
 
 // ── Age brackets (frozen at submission from locked DOB) ───────────────
 export function computeAge(birthdate, asOf = new Date()) {

@@ -44,7 +44,7 @@ async function freshEngine(overrides = {}) {
 describe('sessionEngine — phase machine & timing', () => {
   it('walks setup → run1 → … → finish and computes transition seconds', async () => {
     const { engine, clock } = await freshEngine();
-    await engine.start({ vest: false });
+    await engine.start({});
     expect(engine.phase).toBe(PHASES.RUN1);
     expect(engine.attemptId).toBe('att-1');
 

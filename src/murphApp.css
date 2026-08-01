@@ -231,7 +231,6 @@ main {
 .chip-pending { background: var(--status-yellow-tint); color: var(--status-yellow); }
 .chip-honor { background: var(--bg-surface-3); color: var(--text-secondary); }
 .chip-rejected { background: var(--status-red-tint); color: var(--status-red); }
-.chip-vest { background: var(--status-blue-tint); color: var(--status-blue); }
 .chip-extraordinary { background: var(--status-yellow-tint); color: var(--status-yellow); }
 
 /* ── Leaderboard ── */

@@ -21,12 +21,12 @@ export const CONSENT = {
       `You must be 18 or older to create an account.`,
   },
   video_license: {
-    version: '2026-06-01',
+    version: '2026-08-01', // divisions removed: dropped "vest plates" from the audio example
     title: 'Video for verification',
     required: true,
     body: `Your recorded video is private. It is used only to verify your attempt and is ` +
       `viewable solely by you and our reviewers. It is NEVER shown publicly or to other ` +
-      `athletes. Audio is recorded for verification context (rep sounds, vest plates). ` +
+      `athletes. Audio is recorded for verification context (rep sounds). ` +
       `Verified attempt videos are deleted 90 days after the review decision; rejected ` +
       `attempts after 30 days; unfinished drafts after 7 days.`,
   },

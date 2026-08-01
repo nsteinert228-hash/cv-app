@@ -7,7 +7,7 @@
 // and unit-tested; platform probes are injected so the engine is testable.
 //
 // Outcomes: a `block` on a required check prevents the VERIFIED path (honor
-// offered instead); some failures honor-cap the attempt (treadmill, GPS-fail
+// offered instead); some failures honor-cap the attempt (GPS-fail
 // "calisthenics-only", storage) per §5.2/§5.3.
 // ════════════════════════════════════════════════════════════════════
 
@@ -18,7 +18,6 @@ export const GPS_FIRST_FIX_TIMEOUT_MS = 60_000;
 export const FRAMING_CONF = 0.3;
 export const FRAMING_HOLD_MS = 3_000;
 export const FRAMING_KEYPOINTS = 17;
-export const VEST_PAN_MS = 5_000;
 
 export const STATUS = { PASS: 'pass', WARN: 'warn', BLOCK: 'block' };
 
@@ -95,13 +94,13 @@ export function framingGuidance(keypoints, conf = FRAMING_CONF) {
 //   getBatteryLevel() → 0..1 | null
 //   getFreeBytes() → bytes | null
 //   requestCameraMic() → boolean (granted)
-//   getFirstFix() → accuracy m | null   (treadmill/calisthenics-only skips)
+//   getFirstFix() → accuracy m | null
 //   serverReachable() → boolean
 //   getConsents() → { tos, video_license } booleans
 export class Preflight {
   constructor(deps = {}, declaration = {}) {
     this.deps = deps;
-    this.declaration = declaration; // { vest, vestWeightLb, partition, treadmill, trainingConsent }
+    this.declaration = declaration; // { trainingConsent }
     this.results = {};
     this.honorCapReasons = [];
   }
@@ -134,31 +133,16 @@ export class Preflight {
       },
     ];
 
-    // Run legs: GPS unless treadmill (treadmill → honor-capped, timer-only runs).
-    if (decl.treadmill) {
-      checks.push({
-        id: 'treadmill', label: 'Treadmill', required: false,
-        run: async () => { this._honorCap('treadmill'); return { status: STATUS.WARN, message: 'Treadmill: runs can’t be GPS-verified — this attempt is honor-capped.' }; },
-      });
-    } else {
-      checks.push({
-        id: 'gps', label: 'GPS first fix', required: true,
-        run: async () => {
-          const acc = await safe(d.getFirstFix);
-          const r = evaluateFirstFix(acc);
-          if (r.status === STATUS.BLOCK) this._honorCap('gps_fail'); // calisthenics-only fallback
-          return r;
-        },
-      });
-    }
-
-    // Vest evidence pan (only when a vest division is declared).
-    if (decl.vest) {
-      checks.push({
-        id: 'vest_pan', label: 'Vest pan', required: false,
-        run: async () => ({ status: STATUS.WARN, message: 'At "start", do a 5-second slow pan of your vest. Skipping downgrades you to no-vest.' }),
-      });
-    }
+    // Run legs are always GPS (no treadmill path — divisions removed 2026-08-01).
+    checks.push({
+      id: 'gps', label: 'GPS first fix', required: true,
+      run: async () => {
+        const acc = await safe(d.getFirstFix);
+        const r = evaluateFirstFix(acc);
+        if (r.status === STATUS.BLOCK) this._honorCap('gps_fail'); // calisthenics-only fallback
+        return r;
+      },
+    });
     return checks;
   }
 
@@ -176,7 +160,7 @@ export class Preflight {
   _honorCap(reason) { if (!this.honorCapReasons.includes(reason)) this.honorCapReasons.push(reason); }
 
   // Verified path is allowed iff no REQUIRED check is blocking. honorCapped =
-  // any honor-cap reason (treadmill / gps_fail / storage handled at block).
+  // any honor-cap reason (gps_fail / storage handled at block).
   summary() {
     const list = Object.values(this.results);
     const blocking = list.filter((r) => r.required && r.status === STATUS.BLOCK);

@@ -1,43 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-  kgToLb, vestWeightToLb, effectiveVestStandard, vestRxThresholdLb, vestDivision,
-  validateVestDeclaration, computeAge, ageBracket, isAdult,
+  computeAge, ageBracket, isAdult,
   formatDistance, formatPace, isProfane, validateDisplayName,
 } from '../src/divisions.js';
 
-describe('divisions — vest weight & standards (E16, E17)', () => {
-  it('kg → lb conversion', () => {
-    expect(kgToLb(10)).toBeCloseTo(22.046, 2);
-    expect(vestWeightToLb(9, 'kg')).toBeCloseTo(19.84, 2);
-    expect(vestWeightToLb(20, 'lb')).toBe(20);
-    expect(vestWeightToLb('abc', 'lb')).toBeNull();
-  });
-
-  it('effective standard prefers declared sex, falls back to chosen standard', () => {
-    expect(effectiveVestStandard({ sex: 'M' })).toBe('M');
-    expect(effectiveVestStandard({ sex: 'prefer_not', vestStandard: 'F' })).toBe('F');
-    expect(effectiveVestStandard({ sex: 'prefer_not' })).toBeNull();
-  });
-
-  it('Rx threshold is 20 lb men / 14 lb women', () => {
-    expect(vestRxThresholdLb('M')).toBe(20);
-    expect(vestRxThresholdLb('F')).toBe(14);
-  });
-
-  it('classifies rx / light / none', () => {
-    expect(vestDivision({ vest: true, weightLb: 20, sex: 'M' })).toBe('rx');
-    expect(vestDivision({ vest: true, weightLb: 14, sex: 'M' })).toBe('light'); // below men's 20
-    expect(vestDivision({ vest: true, weightLb: 14, sex: 'F' })).toBe('rx');
-    expect(vestDivision({ vest: true, weightLb: 13, sex: 'F' })).toBe('light');
-    expect(vestDivision({ vest: false })).toBe('none');
-  });
-
-  it('E17: prefer-not must pick a standard to enter a vest division', () => {
-    expect(validateVestDeclaration({ vest: true, sex: 'prefer_not' })).toBeTruthy();
-    expect(validateVestDeclaration({ vest: true, sex: 'prefer_not', vestStandard: 'M' })).toBeNull();
-    expect(validateVestDeclaration({ vest: false, sex: 'prefer_not' })).toBeNull();
-  });
-});
+// Vest / partition / treadmill tests removed with the divisions concept
+// (product decision 2026-08-01).
 
 describe('divisions — age brackets', () => {
   const asOf = '2026-06-22';

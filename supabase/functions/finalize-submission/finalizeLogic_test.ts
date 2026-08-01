@@ -29,9 +29,8 @@ Deno.test("event assignment by server_started_at (E5)", () => {
 Deno.test("buildFinalizeUpdate: clean verified-pending is visible + event-assigned", () => {
   const { update } = buildFinalizeUpdate({
     profile: { sex: "M", birthdate: "1990-01-01", display_name: "Mike" },
-    declaration: { vest: false },
     serverStartedAt: "2026-06-22T12:00:00Z", serverFinishedAt: "2026-06-22T12:45:00Z",
-    metrics: { totalSeconds: 2700, vest: false }, events: EVENTS, asOf: "2026-06-22",
+    metrics: { totalSeconds: 2700 }, events: EVENTS, asOf: "2026-06-22",
   });
   assertEquals(update.tier, "verified_pending");
   assertEquals(update.submitted_to_leaderboard, true);

@@ -64,7 +64,7 @@ describe('preflight — checklist engine', () => {
   };
 
   it('all green → verified path allowed', async () => {
-    const pf = new Preflight(goodDeps, { vest: false, partition: 'partitioned' });
+    const pf = new Preflight(goodDeps, {});
     const s = await pf.runAll();
     expect(s.canStartVerified).toBe(true);
     expect(s.honorCapped).toBe(false);
@@ -84,12 +84,11 @@ describe('preflight — checklist engine', () => {
     expect(s.blocking).toContain('camera');
   });
 
-  it('treadmill honor-caps and skips the GPS check', async () => {
-    const pf = new Preflight(goodDeps, { treadmill: true });
+  it('GPS check always runs (no treadmill path — divisions removed)', async () => {
+    const pf = new Preflight(goodDeps, {});
     const s = await pf.runAll();
-    expect(s.honorCapped).toBe(true);
-    expect(s.honorCapReasons).toContain('treadmill');
-    expect(s.results.gps).toBeUndefined();
+    expect(s.results.gps).toBeDefined();
+    expect(s.results.gps.status).toBe('pass');
   });
 
   it('GPS failure blocks verified but offers honor-capped calisthenics-only', async () => {

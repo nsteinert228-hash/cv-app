@@ -100,10 +100,7 @@ function repRow(label, a, key, isOwner) {
 
 function divisionChips(a) {
   const chips = [];
-  if (a.division_vest) chips.push(`<span class="chip chip-vest">Vest ${a.vest_weight_lb ? Math.round(a.vest_weight_lb) + 'lb' : ''}</span>`);
-  else chips.push('<span class="chip">No vest</span>');
-  chips.push(`<span class="chip">${a.division_partition === 'unbroken' ? 'Unbroken' : 'Partitioned'}</span>`);
-  if (a.age_bracket) chips.push(`<span class="chip">${esc(a.age_bracket)}</span>`);
+  if (a.age_bracket && a.age_bracket !== 'open') chips.push(`<span class="chip">${esc(a.age_bracket)}</span>`);
   if (a.country) chips.push(`<span class="chip">${esc(a.country)}</span>`);
   return chips.join(' ');
 }
