@@ -6,6 +6,7 @@ import { SegmentLedger, frameCoverage, TARGETS } from '../src/segmentLedger.js';
 let dbCounter = 0;
 
 // Squat knee-angle frame (full body coverage, score 0.9).
+// Generic visible-pose frame (any exercise) — legacy knee-angle synth.
 function kneeFrame(deg) {
   const kps = Array.from({ length: 17 }, () => ({ x: 0, y: 0, score: 0.9 }));
   const r = (deg * Math.PI) / 180;
@@ -13,6 +14,16 @@ function kneeFrame(deg) {
   kps[11] = { x: 0, y: -100, score: 0.9 }; kps[12] = { x: 0, y: -100, score: 0.9 };
   kps[13] = { x: 0, y: 0, score: 0.9 };    kps[14] = { x: 0, y: 0, score: 0.9 };
   kps[15] = { ...ankle };                  kps[16] = { ...ankle };
+  return kps;
+}
+
+function squatFrame(ratio, score = 0.9) {
+  const kps = Array.from({ length: 17 }, () => ({ x: 0, y: 0, score }));
+  kps[5] = { x: -10, y: -200, score }; kps[6] = { x: 10, y: -200, score };   // shoulders
+  kps[11] = { x: -10, y: -100, score }; kps[12] = { x: 10, y: -100, score }; // hips
+  const kneeY = -100 + 100 * ratio;
+  kps[13] = { x: -10, y: kneeY, score }; kps[14] = { x: 10, y: kneeY, score };
+  kps[15] = { x: -10, y: kneeY + 100, score }; kps[16] = { x: 10, y: kneeY + 100, score };
   return kps;
 }
 
@@ -41,7 +52,7 @@ describe('segmentLedger', () => {
 
   it('counts a squat rep within a segment and journals the rep event', async () => {
     await ledger.startSegment('squats', 0);
-    for (const [i, d] of [170, 90, 170].entries()) ledger.onFrame(kneeFrame(d), i * 1000);
+    for (const [i, r] of [1.0, 0.4, 1.0].entries()) ledger.onFrame(squatFrame(r), i * 1000);
     expect(ledger.counts.squats).toBe(1);
     expect(repEvents).toHaveLength(1);
     expect(repEvents[0]).toMatchObject({ exercise: 'squats', accepted: true, video_part: 0 });
@@ -53,7 +64,7 @@ describe('segmentLedger', () => {
 
   it('closing a segment records pose_quality and ai_reps', async () => {
     await ledger.startSegment('squats', 0);
-    for (const [i, d] of [170, 90, 170].entries()) ledger.onFrame(kneeFrame(d), i * 1000);
+    for (const [i, r] of [1.0, 0.4, 1.0].entries()) ledger.onFrame(squatFrame(r), i * 1000);
     const seg = await ledger.endSegment();
     expect(seg.exercise).toBe('squats');
     expect(seg.ai_reps).toBe(1);

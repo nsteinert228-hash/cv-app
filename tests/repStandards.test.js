@@ -59,26 +59,30 @@ describe('repStandards — squat hysteresis (ported from murph/tests/test_squats
   });
 });
 
-describe('repStandards — constants & JSON export', () => {
-  it('squat constants match the Python SquatCounter defaults', () => {
+describe('repStandards — constants & JSON export (v2)', () => {
+  it('legacy v1 squat constants stay Python-SquatCounter-identical', () => {
     expect(SQUAT_DOWN_KNEE_DEG).toBe(100);
     expect(SQUAT_UP_KNEE_DEG).toBe(165);
-    expect(STANDARDS.squats.down_threshold).toBe(100);
-    expect(STANDARDS.squats.up_threshold).toBe(165);
+    expect(STANDARDS.squats.legacy_v1.down_threshold).toBe(100);
+    expect(STANDARDS.squats.legacy_v1.up_threshold).toBe(165);
   });
 
-  it('exposes push-up and pull-up gates per Spec §6.6', () => {
-    expect(STANDARDS.pushups.up_threshold).toBe(160);
-    expect(STANDARDS.pushups.down_threshold).toBe(90);
+  it('v2 gates: viewpoint-robust metrics tuned on real footage', () => {
+    expect(STANDARDS.squats.metric).toBe('hip_above_knee_torso_ratio');
+    expect(STANDARDS.squats.home_threshold).toBe(0.70);
+    expect(STANDARDS.squats.away_threshold).toBe(0.58);
+    expect(STANDARDS.pushups.up_threshold).toBe(145);
+    expect(STANDARDS.pushups.down_threshold).toBe(100);
     expect(STANDARDS.pushups.bodyline_advisory).toBe(true);
-    expect(STANDARDS.pullups.down_elbow_threshold).toBe(160);
-    expect(STANDARDS.pullups.up_rule).toBe('nose_y_above_wrist_y');
+    expect(STANDARDS.pullups.metric).toBe('nose_wrist_torso_ratio');
+    expect(STANDARDS.pullups.top_threshold).toBe(0);
+    expect(STANDARDS.pullups.hang_threshold).toBe(-0.30);
   });
 
   it('STANDARDS_JSON is valid pure-data JSON round-trippable for the Python repo', () => {
     const parsed = JSON.parse(STANDARDS_JSON);
     expect(parsed).toEqual(STANDARDS);
-    expect(parsed.version).toBe('rep-standards-v1');
+    expect(parsed.version).toBe('rep-standards-v2');
   });
 
   it('reset clears reps and state', () => {

@@ -72,6 +72,7 @@ class SessionUI {
         <div class="card">
           <h3>Before you start</h3>
           <p class="muted">100 pull-ups, 200 push-ups, 300 squats — partition them however you like. Runs are GPS-tracked.</p>
+          <p class="field-hint">📐 Camera placement matters: prop your phone around waist height, angled ~45° off to your side, far enough back that your whole body stays in frame at the bar, on the floor, and standing. Straight-on views make reps much harder to verify automatically.</p>
           <div class="checkbox-field"><input type="checkbox" id="declTraining"><label for="declTraining">Allow my video + movement data to improve verification models (optional, off by default — §9.2)</label></div>
         </div>
         <div class="card">
@@ -332,6 +333,8 @@ class SessionUI {
   }
 
   // ── Detection loop (≤15 fps, downscaled offscreen canvas) ─────────────
+  // Letterboxed, never stretched: squashing portrait video into the 4:3
+  // detection canvas halves pose quality on floor exercises (QA 2026-08-01).
   _startDetectionLoop(video, canvas) {
     const ctx = canvas.getContext('2d');
     const off = document.createElement('canvas'); off.width = 256; off.height = 192;
@@ -341,7 +344,7 @@ class SessionUI {
       if (this._destroyed || this.engine.phase !== PHASES.CALISTHENICS) return;
       if (t - last >= minInterval && video.videoWidth) {
         last = t;
-        offCtx.drawImage(video, 0, 0, off.width, off.height);
+        drawLetterboxed(offCtx, video, off.width, off.height);
         const poses = await this.detector.estimatePoses(off);
         if (poses[0]?.keypoints?.length) {
           const kps = scaleKeypoints(poses[0].keypoints, off.width, off.height, canvas.width, canvas.height);
@@ -500,7 +503,7 @@ class SessionUI {
     if (!video.videoWidth) return null;
     const off = this._off || (this._off = document.createElement('canvas'));
     off.width = 256; off.height = 192;
-    off.getContext('2d').drawImage(video, 0, 0, off.width, off.height);
+    drawLetterboxed(off.getContext('2d'), video, off.width, off.height);
     const poses = await this.detector.estimatePoses(off);
     if (!poses[0]?.keypoints?.length) return null;
     const kps = scaleKeypoints(poses[0].keypoints, off.width, off.height, canvas.clientWidth || 480, canvas.clientHeight || 360);
@@ -510,6 +513,16 @@ class SessionUI {
 }
 
 // ── small helpers ──────────────────────────────────────────────────────
+// Aspect-preserving draw into the detection canvas (QA 2026-08-01: stretch
+// distorts the joint geometry every rep gate measures).
+function drawLetterboxed(ctx, video, dw, dh) {
+  const s = Math.min(dw / video.videoWidth, dh / video.videoHeight);
+  const w = video.videoWidth * s, h = video.videoHeight * s;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, dw, dh);
+  ctx.drawImage(video, (dw - w) / 2, (dh - h) / 2, w, h);
+}
+
 function scaleKeypoints(kps, sw, sh, dw, dh) {
   const sx = dw / sw, sy = dh / sh;
   return kps.map((k) => ({ x: k.x * sx, y: k.y * sy, score: k.score }));

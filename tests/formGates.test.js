@@ -9,6 +9,18 @@ function baseKps(score = 0.9) {
   return Array.from({ length: 17 }, () => ({ x: 0, y: 0, score }));
 }
 
+// Squat frame (v2 gate): hip sits `ratio` torso-lengths above the knee line.
+// torso = 100 px (shoulders at -200, hips at -100); knees at -100 + 100·ratio.
+function squatFrame(ratio, score = 0.9) {
+  const kps = baseKps(score);
+  kps[5] = { x: -10, y: -200, score }; kps[6] = { x: 10, y: -200, score }; // shoulders
+  kps[11] = { x: -10, y: -100, score }; kps[12] = { x: 10, y: -100, score }; // hips
+  const kneeY = -100 + 100 * ratio;
+  kps[13] = { x: -10, y: kneeY, score }; kps[14] = { x: 10, y: kneeY, score }; // knees
+  kps[15] = { x: -10, y: kneeY + 100, score }; kps[16] = { x: 10, y: kneeY + 100, score }; // ankles
+  return kps;
+}
+
 // Knee angle θ at the knee (hip above, ankle offset). Both legs identical.
 function kneeFrame(deg, score = 0.9) {
   const kps = baseKps(score);
@@ -37,7 +49,7 @@ function elbowFrame(deg, { bodylineOk = true, score = 0.9 } = {}) {
 
 // Pull-up frame: elbow extension + nose vs wrist line. Self-contained so the
 // wrist position drives BOTH the elbow angle and the nose-vs-wrist gate.
-function pullupFrame({ elbowDeg, noseAbove, score = 0.9 }) {
+function pullupFrame({ elbowDeg, noseAbove, noseOffset = null, score = 0.9 }) {
   const kps = baseKps(score);
   const r = (elbowDeg * Math.PI) / 180;
   const wristY = -100 * Math.cos(r);
@@ -45,7 +57,9 @@ function pullupFrame({ elbowDeg, noseAbove, score = 0.9 }) {
   kps[5] = { x: 0, y: -100, score }; kps[6] = { x: 0, y: -100, score }; // shoulders
   kps[7] = { x: 0, y: 0, score };    kps[8] = { x: 0, y: 0, score };    // elbows
   kps[9] = { ...wrist };             kps[10] = { ...wrist };            // wrists
-  kps[0] = { x: 0, y: noseAbove ? wristY - 50 : wristY + 50, score };  // nose rel. to wrist line
+  // nose rel. to wrist line; torso = 100 so offset 50 = 0.5 torso units
+  const off = noseOffset != null ? noseOffset : (noseAbove ? -50 : 50);
+  kps[0] = { x: 0, y: wristY + off, score };
   return kps;
 }
 
@@ -78,20 +92,20 @@ describe('angle helpers', () => {
 });
 
 describe('FormRepCounter — squats', () => {
-  it('counts a full rep [170,90,170] and emits an accepted event', () => {
+  it('counts a full rep [stand, depth, stand] and emits an accepted event', () => {
     const events = [];
     const c = new FormRepCounter('squats', { onRepEvent: (e) => events.push(e) });
-    [170, 90, 170].forEach((d, i) => c.update(kneeFrame(d), i));
+    [1.0, 0.4, 1.0].forEach((r, i) => c.update(squatFrame(r), i));
     expect(c.count).toBe(1);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ exercise: 'squats', accepted: true, norep_reason: null });
     expect(events[0].confidence).toBeGreaterThan(0.8);
   });
 
-  it('rejects a half-depth attempt [170,120,170] as no-rep:rom', () => {
+  it('rejects a half-depth attempt (hip never reaches knee level) as no-rep:rom', () => {
     const events = [];
     const c = new FormRepCounter('squats', { onRepEvent: (e) => events.push(e) });
-    [170, 120, 170].forEach((d, i) => c.update(kneeFrame(d), i));
+    [1.0, 0.64, 1.0].forEach((r, i) => c.update(squatFrame(r), i));
     expect(c.count).toBe(0);
     expect(c.norepCount).toBe(1);
     expect(events[0]).toMatchObject({ accepted: false, norep_reason: 'rom' });
@@ -99,9 +113,9 @@ describe('FormRepCounter — squats', () => {
 
   it('counts five reps', () => {
     const c = new FormRepCounter('squats');
-    const seq = [170];
-    for (let i = 0; i < 5; i++) seq.push(90, 170);
-    seq.forEach((d, i) => c.update(kneeFrame(d), i));
+    const seq = [1.0];
+    for (let i = 0; i < 5; i++) seq.push(0.4, 1.0);
+    seq.forEach((r, i) => c.update(squatFrame(r), i));
     expect(c.count).toBe(5);
   });
 });
@@ -137,9 +151,9 @@ describe('FormRepCounter — pullups', () => {
 
   it('rejects a partial pull (never clears the bar) as no-rep:rom', () => {
     const c = new FormRepCounter('pullups');
-    c.update(pullupFrame({ elbowDeg: 170, noseAbove: false }), 0); // hang
-    c.update(pullupFrame({ elbowDeg: 120, noseAbove: false }), 1); // pulled but nose below bar
-    c.update(pullupFrame({ elbowDeg: 170, noseAbove: false }), 2); // back to hang
+    c.update(pullupFrame({ elbowDeg: 170, noseAbove: false }), 0);       // dead hang (−0.5 torso)
+    c.update(pullupFrame({ elbowDeg: 120, noseOffset: 10 }), 1);         // pulled close, nose still below bar (−0.1)
+    c.update(pullupFrame({ elbowDeg: 170, noseAbove: false }), 2);       // back to hang
     expect(c.count).toBe(0);
     expect(c.norepCount).toBe(1);
   });

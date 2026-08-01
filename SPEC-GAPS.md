@@ -279,6 +279,34 @@ carries the amendment banner. Implementation notes:
   adjustments are gone; the declaration screen is now just the training-data
   toggle.
 
+## Rep-standards v2 (2026-08-01, first real-footage QA)
+
+QA'd the rep model against 66 s of real athlete footage with confirmed ground
+truth (50 reps; qa/QA-2026-08-01-rep-model.md). v1 gates scored 7/50; three
+changes take it to 48/50, verified both offline (keypoint-fixture replay) and
+end-to-end in the browser on the original video:
+
+- **Detection canvas is letterboxed, never stretched** (sessionUI): squashing
+  portrait video into 4:3 halved keypoint quality on floor exercises and
+  silently suppressed CLAIM_DELTA via the pose-quality gate.
+- **STANDARDS bumped to `rep-standards-v2`** with viewpoint-robust metrics:
+  squats gate on hip-above-knee/torso ratio (0.70/0.58) instead of knee angle
+  (which never crosses 100° in a front-on projection); pull-ups gate on the
+  nose-vs-wrist ratio for BOTH extremes (hang −0.30, top 0) instead of elbow
+  extension; push-up elbow gates widened 160/90 → 145/100. **This diverges
+  from the Python repo's v1 SquatCounter** — the legacy constants remain
+  exported for parity tests, and the versioned STANDARDS blob is the sync
+  vehicle for porting v2 to Python.
+- **Eval infrastructure now exists**: qa/harness.html (browser replay of any
+  video through the production pipeline), qa/fixtures/img6422.json (labeled
+  keypoint fixture #1), qa/sweep.test.js (threshold search), qa/eval.test.js
+  (48/50 regression floor — a gate-change that scores below it on this
+  fixture is a real-video regression regardless of synthetic tests).
+- Known gaps: KNN exercise classifier is unusable on real footage (manual
+  taps are primary; hint was already unwired); 2/20 push-ups still missed;
+  camera-placement guidance added to the record screen (framing check
+  verifies visibility, not angle).
+
 ## Post-Task-1 operations
 
 ### uTrain function cleanup (2026-07-13, beyond spec)
