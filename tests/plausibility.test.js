@@ -60,8 +60,7 @@ describe('plausibility — flag registry (Spec §6.3)', () => {
 
 describe('plausibility — default thresholds mirror app_config seeds (§6.3)', () => {
   it('matches the migration 013 seed values', () => {
-    expect(DEFAULT_THRESHOLDS.min_total_seconds_vest).toBe(1920);
-    expect(DEFAULT_THRESHOLDS.min_total_seconds_novest).toBe(1680);
+    expect(DEFAULT_THRESHOLDS.min_total_seconds).toBe(1680); // renamed in 018 (divisions removed)
     expect(DEFAULT_THRESHOLDS.min_leg_pace_s_per_mi).toBe(240);
     expect(DEFAULT_THRESHOLDS.min_calisthenics_seconds).toBe(900);
     expect(DEFAULT_THRESHOLDS.max_rep_rate_per_min).toEqual({ pullups: 35, pushups: 70, squats: 75 });
@@ -76,10 +75,9 @@ describe('plausibility — default thresholds mirror app_config seeds (§6.3)', 
 describe('plausibility — computePlausibilityFlags', () => {
   const codes = (m) => computePlausibilityFlags(m).map((f) => f.code);
 
-  it('TIME_IMPLAUSIBLE honors the vest/no-vest floors', () => {
-    expect(codes({ totalSeconds: 1800, vest: true })).toContain('TIME_IMPLAUSIBLE'); // < 1920
-    expect(codes({ totalSeconds: 1800, vest: false })).not.toContain('TIME_IMPLAUSIBLE'); // ≥ 1680
-    expect(codes({ totalSeconds: 1500, vest: false })).toContain('TIME_IMPLAUSIBLE'); // < 1680
+  it('TIME_IMPLAUSIBLE honors the single floor (28:00)', () => {
+    expect(codes({ totalSeconds: 1800 })).not.toContain('TIME_IMPLAUSIBLE'); // ≥ 1680
+    expect(codes({ totalSeconds: 1500 })).toContain('TIME_IMPLAUSIBLE');     // < 1680
   });
 
   it('RUN_TOO_FAST per leg', () => {

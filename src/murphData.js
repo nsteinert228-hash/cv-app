@@ -440,13 +440,13 @@ export async function getLeaderboard(opts = {}) {
     opts = { board: opts === 'all' ? 'all_time' : 'rolling_30d' };
   }
   const {
-    board = 'all_time', event = null, vest = null, partition = null,
+    board = 'all_time', event = null,
     sex = null, bracket = null, country = null,
     verifiedOnly = false, limit = 50, offset = 0,
   } = opts;
 
   const { data, error } = await client.rpc('get_leaderboard', {
-    p_board: board, p_event: event, p_vest: vest, p_partition: partition,
+    p_board: board, p_event: event,
     p_sex: sex, p_bracket: bracket, p_country: country,
     p_verified_only: verifiedOnly, p_limit: limit, p_offset: offset,
   });

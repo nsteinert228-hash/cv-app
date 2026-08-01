@@ -16,7 +16,7 @@ import { VideoRecorder } from './videoRecorder.js';
 import { Preflight, FramingCheck } from './preflight.js';
 import { UploadManager, overallProgress } from './uploadManager.js';
 import * as data from './murphData.js';
-import { vestDivision, validateVestDeclaration, vestWeightToLb, formatDistance } from './divisions.js';
+import { formatDistance } from './divisions.js';
 import { ensureVisionLibs, ensureTus } from './libLoader.js';
 import { drawSkeleton, drawKeypoints, createDetector } from './pose.js';
 import { createPoseClassifier, classifyPose } from './classifier.js';
@@ -48,7 +48,7 @@ class SessionUI {
     this._recStartMono = 0;
     this._timer = null;
     this._destroyed = false;
-    this._declaration = { vest: false, vestWeightLb: null, partition: 'partitioned', treadmill: false, trainingConsent: false };
+    this._declaration = { trainingConsent: false };
     this._preflightSummary = null;
     this._devGpsTimer = null;
   }
@@ -70,17 +70,8 @@ class SessionUI {
         <h1 class="view-title">Record Murph</h1>
         <p class="view-sub">One continuous attempt: run 1 → calisthenics → run 2. The clock never stops.</p>
         <div class="card">
-          <h3>Division</h3>
-          <div class="checkbox-field"><input type="checkbox" id="declVest"><label for="declVest">Wearing a weight vest / body armor</label></div>
-          <div class="field-row" id="vestWeightRow" hidden>
-            <div class="field"><label class="field-label" for="declWeight">Vest weight</label><input class="field-input" type="number" id="declWeight" min="0" step="0.5"></div>
-            <div class="field"><label class="field-label" for="declUnit">Unit</label><select class="field-select" id="declUnit"><option value="lb">lb</option><option value="kg">kg</option></select></div>
-            <div class="field"><label class="field-label" for="declStd">Standard</label><select class="field-select" id="declStd"><option value="">—</option><option value="M">Men’s 20lb</option><option value="F">Women’s 14lb</option></select></div>
-          </div>
-          <div class="field"><label class="field-label" for="declPartition">Partition</label>
-            <select class="field-select" id="declPartition"><option value="partitioned">Partitioned (any order within the block)</option><option value="unbroken">Unbroken (strict 100→200→300)</option></select>
-          </div>
-          <div class="checkbox-field"><input type="checkbox" id="declTreadmill"><label for="declTreadmill">Running on a treadmill (honor-capped — runs can’t be GPS-verified)</label></div>
+          <h3>Before you start</h3>
+          <p class="muted">100 pull-ups, 200 push-ups, 300 squats — partition them however you like. Runs are GPS-tracked.</p>
           <div class="checkbox-field"><input type="checkbox" id="declTraining"><label for="declTraining">Allow my video + movement data to improve verification models (optional, off by default — §9.2)</label></div>
         </div>
         <div class="card">
@@ -92,22 +83,12 @@ class SessionUI {
         <p class="field-hint text-center mt-4">Your video is private — only you and reviewers ever see it. Never public. (§9.3)</p>
       </section>`;
 
-    const vestCb = this.el.querySelector('#declVest');
-    vestCb.addEventListener('change', () => { this.el.querySelector('#vestWeightRow').hidden = !vestCb.checked; });
     this.el.querySelector('#runChecklist').addEventListener('click', () => this.runChecklist());
     this.el.querySelector('#startBtn').addEventListener('click', () => this.beginSession());
   }
 
   _readDeclaration() {
-    const vest = this.el.querySelector('#declVest').checked;
-    const weight = vestWeightToLb(this.el.querySelector('#declWeight')?.value, this.el.querySelector('#declUnit')?.value);
-    const vestStandard = this.el.querySelector('#declStd')?.value || null;
     this._declaration = {
-      vest,
-      vestWeightLb: vest ? weight : null,
-      vestStandard,
-      partition: this.el.querySelector('#declPartition').value,
-      treadmill: this.el.querySelector('#declTreadmill').checked,
       trainingConsent: this.el.querySelector('#declTraining').checked,
     };
     return this._declaration;
@@ -115,9 +96,7 @@ class SessionUI {
 
   async runChecklist() {
     const decl = this._readDeclaration();
-    const vestErr = validateVestDeclaration(decl);
     const listEl = this.el.querySelector('#preflightList');
-    if (vestErr) { listEl.innerHTML = `<span class="field-error">${vestErr}</span>`; return; }
     listEl.textContent = 'Running checks…';
 
     const pf = new Preflight(this._preflightDeps(), decl);
@@ -153,7 +132,6 @@ class SessionUI {
   }
 
   _firstGpsFix() {
-    if (this._declaration.treadmill) return Promise.resolve(null);
     if (window.__murphDevGps) return Promise.resolve(8); // dev hook: pretend a good fix
     return new Promise((resolve) => {
       if (!navigator.geolocation) return resolve(null);
@@ -420,16 +398,13 @@ class SessionUI {
     const claimed = {};
     for (const ex of ['pullups', 'pushups', 'squats']) claimed[ex] = Number(this.el.querySelector(`#claim-${ex}`).value) || 0;
     const reason = this.el.querySelector('#claimReason').value;
-    const decl = this._declaration;
-    const division = vestDivision({ vest: decl.vest, weightLb: decl.vestWeightLb, sex: null, vestStandard: decl.vestStandard });
 
     try {
       await data.updateAttempt(this.engine.attemptId, {
         status: 'upload_pending',
         claimed_pullups: claimed.pullups, claimed_pushups: claimed.pushups, claimed_squats: claimed.squats,
         ai_pullups: ai.pullups, ai_pushups: ai.pushups, ai_squats: ai.squats,
-        division_vest: decl.vest, vest_weight_lb: decl.vestWeightLb, vest_standard: decl.vestStandard,
-        division_partition: decl.partition, run_source: decl.treadmill ? 'treadmill' : 'gps',
+        run_source: 'gps',
         honor_capped: summary.honorCapped, transition1_seconds: summary.transition1Seconds, transition2_seconds: summary.transition2Seconds,
         total_time_seconds: summary.totalTimeSeconds, flags: summary.flags, notes: reason || null,
       });

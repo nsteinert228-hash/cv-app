@@ -68,7 +68,6 @@ async function seedAttempt(athleteId, eventId, label) {
     total_time_seconds: 2610, mile1_time_seconds: 480, mile2_time_seconds: 540,
     transition1_seconds: 30, transition2_seconds: 30,
     status: 'submitted', tier: 'verified_pending', run_source: 'gps',
-    division_vest: false, division_partition: 'partitioned',
     sex: 'M', age_bracket: 'open', country: 'US',
     display_name_snapshot: `${ATHLETE.name} (${label})`,
     claimed_pullups: 100, claimed_pushups: 200, claimed_squats: 300,
@@ -275,11 +274,11 @@ async function edge() {
   // 2. needs_info round-trip: decide needs_info → athlete responds → requeued.
   r = await call(winnerTok, 'review-action', {
     action: 'decide', attempt_id: c, decision: 'needs_info',
-    watched: FULL, notes: 'e2e: was the vest weighed?',
+    watched: FULL, notes: 'e2e: was the second run continuous?',
   });
   if (r.status === 200 && r.body.decided === 'needs_info') ok('needs_info decided');
   else die('needs_info decide failed', JSON.stringify(r));
-  r = await call(athleteTok, 'review-action', { action: 'respond', attempt_id: c, text: 'No vest — no-vest division.' });
+  r = await call(athleteTok, 'review-action', { action: 'respond', attempt_id: c, text: 'Yes — one continuous loop, see the map.' });
   let { data: cRow } = await sb.from('murph_attempts').select('status, needs_info_response').eq('id', c).single();
   if (r.status === 200 && cRow.status === 'submitted' && cRow.needs_info_response) ok('athlete responded; attempt requeued');
   else die('respond failed', JSON.stringify({ r, cRow }));

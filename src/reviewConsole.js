@@ -66,17 +66,14 @@ export function claimState(attempt, reviews, myId, nowMs) {
 }
 
 // The adjusted payload for a verify decision: null when nothing differs
-// from the athlete's claim/declared division. noteRequired mirrors (and is
-// stricter than) the server's adjustments_require_note rule.
+// from the athlete's claimed counts. noteRequired mirrors the server's
+// adjustments_require_note rule.
 export function buildAdjusted(attempt, inputs) {
   const adjusted = {};
   for (const ex of ['pullups', 'pushups', 'squats']) {
     const v = inputs[`verified_${ex}`];
     if (v != null && v !== attempt[`claimed_${ex}`]) adjusted[`verified_${ex}`] = v;
   }
-  if (inputs.division_vest != null && inputs.division_vest !== attempt.division_vest) adjusted.division_vest = inputs.division_vest;
-  if (inputs.vest_weight_lb != null && Number(inputs.vest_weight_lb) !== Number(attempt.vest_weight_lb || 0)) adjusted.vest_weight_lb = Number(inputs.vest_weight_lb);
-  if (inputs.division_partition && inputs.division_partition !== attempt.division_partition) adjusted.division_partition = inputs.division_partition;
   const any = Object.keys(adjusted).length > 0;
   return { adjusted: any ? adjusted : null, noteRequired: any };
 }
@@ -96,7 +93,6 @@ const REJECT_LABELS = {
   missing_work: 'Missing work (rep shortfall > allowed)',
   standards: 'Standards (systematic ROM failure)',
   discontinuity: 'Discontinuity (video/timeline breaks)',
-  wrong_division: 'Wrong division',
   unreadable: 'Unreadable (cannot judge from video)',
   integrity: 'Integrity (deliberate misrepresentation)',
 };
@@ -483,15 +479,6 @@ async function mountWorkspace(container, ctx, role) {
               <div class="field"><label class="field-label">${ex} (claimed ${attempt[`claimed_${ex}`] ?? '—'}, AI ${attempt[`ai_${ex}`] ?? '—'})</label>
                 <input class="field-input" type="number" min="0" max="999" id="rwV_${ex}" value="${attempt[`claimed_${ex}`] ?? attempt[`ai_${ex}`] ?? ''}"></div>`).join('')}
           </div>
-          <div class="field-row">
-            <div class="checkbox-field"><input type="checkbox" id="rwV_vest" ${attempt.division_vest ? 'checked' : ''}><label for="rwV_vest">Vest</label></div>
-            <div class="field"><label class="field-label">Vest lb</label><input class="field-input" type="number" min="0" max="60" id="rwV_vestlb" value="${attempt.vest_weight_lb ?? ''}"></div>
-            <div class="field"><label class="field-label">Partition</label>
-              <select class="field-input" id="rwV_part">
-                <option value="partitioned" ${attempt.division_partition === 'partitioned' ? 'selected' : ''}>Partitioned</option>
-                <option value="unbroken" ${attempt.division_partition === 'unbroken' ? 'selected' : ''}>Unbroken</option>
-              </select></div>
-          </div>
           <div class="field"><label class="field-label">Note (required when adjusting)</label>
             <textarea class="field-input" id="rwNote" rows="2"></textarea></div>
           <div class="field-error" id="rwDecErr" hidden></div>
@@ -538,9 +525,6 @@ async function mountWorkspace(container, ctx, role) {
         verified_pullups: numOrNull($('#rwV_pullups')?.value),
         verified_pushups: numOrNull($('#rwV_pushups')?.value),
         verified_squats: numOrNull($('#rwV_squats')?.value),
-        division_vest: $('#rwV_vest')?.checked,
-        vest_weight_lb: numOrNull($('#rwV_vestlb')?.value),
-        division_partition: $('#rwV_part')?.value,
       };
       const { adjusted, noteRequired } = buildAdjusted(attempt, inputs);
       if (noteRequired && !note) return fail('Adjustments require a note.');

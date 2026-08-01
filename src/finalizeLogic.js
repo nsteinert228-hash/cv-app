@@ -5,7 +5,7 @@
 // runnable + tested without Deno). Pure ES module — Deno imports it verbatim.
 // ════════════════════════════════════════════════════════════════════
 import { computePlausibilityFlags, isBlocking, DEFAULT_THRESHOLDS } from './plausibility.js';
-import { ageBracket, vestDivision } from './divisions.js';
+import { ageBracket } from './divisions.js';
 
 // tier (Spec §6.4 step 4): honor if honor_capped, else verified_pending.
 // 'verified' is only ever written by a human review (Task 2).
@@ -30,14 +30,10 @@ export function assignEventId(serverStartedAt, events = []) {
 }
 
 // Denormalised, frozen-at-submission profile fields (bracket integrity, §6.1).
-export function denormalizeProfile(profile = {}, declaration = {}, asOf = new Date()) {
+export function denormalizeProfile(profile = {}, asOf = new Date()) {
   const sex = (profile.sex === 'M' || profile.sex === 'F') ? profile.sex : null;
-  const vest_standard = declaration.vest
-    ? (sex || (declaration.vestStandard === 'M' || declaration.vestStandard === 'F' ? declaration.vestStandard : null))
-    : null;
   return {
     sex,
-    vest_standard,
     age_bracket: profile.birthdate ? ageBracket(profile.birthdate, asOf) : null,
     country: profile.country || null,
     display_name_snapshot: profile.display_name || null,
@@ -62,7 +58,7 @@ export function shouldLockDob(profile = {}) {
 // captureFlags = flags emitted during capture (engine); plausibility flags are
 // recomputed server-side from `metrics` + live `thresholds`.
 export function buildFinalizeUpdate({
-  profile = {}, declaration = {}, metrics = {}, captureFlags = [],
+  profile = {}, metrics = {}, captureFlags = [],
   honorCapped = false, serverStartedAt = null, serverFinishedAt = null,
   clientTotalSeconds = null, events = [], duplicateVideo = false,
   thresholds = DEFAULT_THRESHOLDS, asOf = new Date(),
@@ -78,7 +74,7 @@ export function buildFinalizeUpdate({
   }
   const tier = computeTier({ honorCapped });
   const visible = computeBoardVisibility(flags);
-  const denorm = denormalizeProfile(profile, declaration, asOf);
+  const denorm = denormalizeProfile(profile, asOf);
   const total = canonicalTotalSeconds({ serverStartedAt, serverFinishedAt, clientTotalSeconds });
 
   return {
@@ -95,6 +91,5 @@ export function buildFinalizeUpdate({
       ...denorm,
     },
     lockDob: shouldLockDob(profile),
-    vestDivision: vestDivision({ vest: declaration.vest, weightLb: declaration.vestWeightLb, sex: denorm.sex, vestStandard: declaration.vestStandard }),
   };
 }

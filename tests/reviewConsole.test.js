@@ -140,15 +140,11 @@ describe('reviewConsole — claimState', () => {
 // ── buildAdjusted ─────────────────────────────────────────────────────
 
 describe('reviewConsole — buildAdjusted', () => {
-  const attempt = {
-    claimed_pullups: 100, claimed_pushups: 200, claimed_squats: 300,
-    division_vest: false, vest_weight_lb: null, division_partition: 'partitioned',
-  };
+  const attempt = { claimed_pullups: 100, claimed_pushups: 200, claimed_squats: 300 };
 
   it('returns null when inputs match the claim', () => {
     const { adjusted, noteRequired } = buildAdjusted(attempt, {
       verified_pullups: 100, verified_pushups: 200, verified_squats: 300,
-      division_vest: false, vest_weight_lb: null, division_partition: 'partitioned',
     });
     expect(adjusted).toBeNull();
     expect(noteRequired).toBe(false);
@@ -157,18 +153,9 @@ describe('reviewConsole — buildAdjusted', () => {
   it('includes only the changed rep counts and requires a note', () => {
     const { adjusted, noteRequired } = buildAdjusted(attempt, {
       verified_pullups: 98, verified_pushups: 200, verified_squats: 300,
-      division_vest: false, vest_weight_lb: null, division_partition: 'partitioned',
     });
     expect(adjusted).toEqual({ verified_pullups: 98 });
     expect(noteRequired).toBe(true);
-  });
-
-  it('captures division changes (vest, weight, partition)', () => {
-    const { adjusted } = buildAdjusted(attempt, {
-      verified_pullups: 100, verified_pushups: 200, verified_squats: 300,
-      division_vest: true, vest_weight_lb: 20, division_partition: 'unbroken',
-    });
-    expect(adjusted).toEqual({ division_vest: true, vest_weight_lb: 20, division_partition: 'unbroken' });
   });
 });
 

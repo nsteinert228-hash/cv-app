@@ -18,7 +18,7 @@ const SEVERITY_RANK = { info: 0, review: 1, block: 2 };
 // capture-time codes from §5). Keep in lock-step with the §6.3 table.
 export const FLAGS = {
   // ── Plausibility (computed in finalize-submission) ──
-  TIME_IMPLAUSIBLE: { severity: SEVERITY.REVIEW, label: 'Time implausible', description: 'Total time below the plausible floor for the division.' },
+  TIME_IMPLAUSIBLE: { severity: SEVERITY.REVIEW, label: 'Time implausible', description: 'Total time below the plausible floor (28:00).' },
   RUN_TOO_FAST: { severity: SEVERITY.REVIEW, label: 'Run too fast', description: 'A run leg paced under 4:00/mi.' },
   WORK_TOO_FAST: { severity: SEVERITY.REVIEW, label: 'Calisthenics too fast', description: 'Calisthenics block under the minimum plausible time.' },
   REP_RATE: { severity: SEVERITY.REVIEW, label: 'Rep rate high', description: 'A segment sustained an implausible rep rate.' },
@@ -47,8 +47,7 @@ export const FLAGS = {
 // Default thresholds — MIRROR the app_config seeds in migration 013 (§6.3).
 // The server reads the live app_config; the client uses these for preview.
 export const DEFAULT_THRESHOLDS = {
-  min_total_seconds_vest: 1920,
-  min_total_seconds_novest: 1680,
+  min_total_seconds: 1680,
   min_leg_pace_s_per_mi: 240,
   min_calisthenics_seconds: 900,
   max_rep_rate_per_min: { pullups: 35, pushups: 70, squats: 75 },
@@ -104,7 +103,7 @@ export function isExtraordinaryUnreviewed(tier, flags = []) {
 
 // ── Threshold engine (shared by finalize-submission) ─────────────────
 // metrics: {
-//   totalSeconds, vest, legPaces:[s/mi], calisthenicsSeconds,
+//   totalSeconds, legPaces:[s/mi], calisthenicsSeconds,
 //   repRates:{pullups,pushups,squats}, claimDeltaPct, poseQuality,
 //   recordingGapTotalS, duplicateVideo, incompleteWork
 // }
@@ -113,9 +112,8 @@ export function computePlausibilityFlags(metrics = {}, thresholds = DEFAULT_THRE
   const flags = [];
   const add = (code, detail) => flags.push(makeFlag(code, detail));
 
-  if (metrics.totalSeconds != null) {
-    const floor = metrics.vest ? t.min_total_seconds_vest : t.min_total_seconds_novest;
-    if (metrics.totalSeconds < floor) add('TIME_IMPLAUSIBLE', { totalSeconds: metrics.totalSeconds, floor });
+  if (metrics.totalSeconds != null && metrics.totalSeconds < t.min_total_seconds) {
+    add('TIME_IMPLAUSIBLE', { totalSeconds: metrics.totalSeconds, floor: t.min_total_seconds });
   }
   if (Array.isArray(metrics.legPaces)) {
     for (const [i, pace] of metrics.legPaces.entries()) {

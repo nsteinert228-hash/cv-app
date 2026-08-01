@@ -78,18 +78,13 @@ Deno.serve(async (req) => {
     const metrics = computeMetrics(attempt, tracks || [], segments || []);
     const captureFlags = Array.isArray(attempt.flags) ? attempt.flags : [];
 
-    const declaration = {
-      vest: attempt.division_vest, vestWeightLb: attempt.vest_weight_lb,
-      vestStandard: attempt.vest_standard, partition: attempt.division_partition,
-    };
-
     // §8.5: two integrity strikes → all future submissions honor-capped
     // pending admin review.
     const strikes = (profile && (profile as Record<string, any>).integrity_strikes) || 0;
     const honorCapped = !!attempt.honor_capped || strikes >= 2;
 
     const { update, lockDob } = buildFinalizeUpdate({
-      profile: profile || {}, declaration, metrics, captureFlags,
+      profile: profile || {}, metrics, captureFlags,
       honorCapped,
       serverStartedAt: attempt.server_started_at, serverFinishedAt: attempt.server_finished_at,
       clientTotalSeconds: attempt.total_time_seconds, events: events || [],
@@ -173,7 +168,7 @@ function computeMetrics(attempt: Record<string, any>, tracks: any[], segments: a
   }
 
   return {
-    totalSeconds: total, vest: attempt.division_vest, legPaces,
+    totalSeconds: total, legPaces,
     calisthenicsSeconds, repRates, claimDeltaPct, poseQuality, recordingGapTotalS,
     incompleteWork: (attempt.flags || []).some((f: any) => f.code === "INCOMPLETE_WORK"),
   };

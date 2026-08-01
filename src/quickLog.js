@@ -1,10 +1,10 @@
 // quickLog.js — honor-tier quick log (Spec §4.4). Hard validation (15:00–
-// 6:00:00, date ≤ 30 days back), kg→lb (E16), writes tier='honor' straight to
-// the board. Division/sex/bracket/country are denormalized from the profile at
-// log time (frozen). 24 h edit window is enforced in My Attempts.
+// 6:00:00, date ≤ 30 days back), writes tier='honor' straight to the board.
+// Sex/bracket/country are denormalized from the profile at log time (frozen).
+// 24 h edit window is enforced in My Attempts.
 import * as data from './murphData.js';
 import { validateHonorTime, DEFAULT_THRESHOLDS } from './plausibility.js';
-import { vestWeightToLb, vestDivision, validateVestDeclaration, ageBracket } from './divisions.js';
+import { ageBracket } from './divisions.js';
 import { assignEventId } from './finalizeLogic.js';
 
 const DAY = 86400000;
@@ -39,23 +39,11 @@ export async function mountQuickLog(container, ctx) {
           <input class="field-input" type="date" id="logDate" value="${today}" min="${minDate}" max="${today}" required>
           <div class="field-hint">Within the last 30 days.</div>
         </div>
-        <div class="field"><label class="field-label" for="logPartition">Partition</label>
-          <select class="field-select" id="logPartition"><option value="partitioned">Partitioned</option><option value="unbroken">Unbroken</option></select>
-        </div>
-        <div class="checkbox-field"><input type="checkbox" id="logVest"><label for="logVest">Weight vest / body armor</label></div>
-        <div class="field-row" id="logVestRow" hidden>
-          <div class="field"><label class="field-label" for="logWeight">Weight</label><input class="field-input" type="number" id="logWeight" min="0" step="0.5"></div>
-          <div class="field"><label class="field-label" for="logUnit">Unit</label><select class="field-select" id="logUnit"><option value="lb">lb</option><option value="kg">kg</option></select></div>
-          ${profileSexIsKnown(profile) ? '' : `<div class="field"><label class="field-label" for="logStd">Standard</label><select class="field-select" id="logStd"><option value="">—</option><option value="M">Men’s 20lb</option><option value="F">Women’s 14lb</option></select></div>`}
-        </div>
         <div class="field"><label class="field-label" for="logNotes">Notes (optional)</label><input class="field-input" id="logNotes" maxlength="200"></div>
         <div class="field-error" id="logError" hidden></div>
         <button class="btn btn-primary btn-block btn-lg" type="submit" id="logSubmit">Add to board</button>
       </form>
     </section>`;
-
-  const vestCb = container.querySelector('#logVest');
-  vestCb.addEventListener('change', () => { container.querySelector('#logVestRow').hidden = !vestCb.checked; });
 
   const form = container.querySelector('#logForm');
   form.addEventListener('submit', async (e) => {
@@ -74,19 +62,11 @@ export async function mountQuickLog(container, ctx) {
     if (dateMs > Date.now()) return showErr(errEl, 'Date can’t be in the future.');
     if (dateMs < Date.now() - DEFAULT_THRESHOLDS.honor_max_days_back * DAY - DAY) return showErr(errEl, 'Date must be within the last 30 days.');
 
-    const vest = vestCb.checked;
-    const weightLb = vest ? vestWeightToLb(container.querySelector('#logWeight').value, container.querySelector('#logUnit').value) : null;
-    const vestStandard = profileSexIsKnown(profile) ? profile.sex : (container.querySelector('#logStd')?.value || null);
-    const vestErr = validateVestDeclaration({ vest, sex: profile.sex, vestStandard });
-    if (vestErr) return showErr(errEl, vestErr);
-
     const sex = (profile.sex === 'M' || profile.sex === 'F') ? profile.sex : null;
     const finishedIso = new Date(dateStr + 'T12:00:00Z').toISOString();
     const fields = {
       started_at: finishedIso, finished_at: finishedIso,
       total_time_seconds: totalSeconds,
-      division_vest: vest, vest_weight_lb: weightLb, vest_standard: vest ? (sex || vestStandard) : null,
-      division_partition: container.querySelector('#logPartition').value,
       sex, age_bracket: profile.birthdate ? ageBracket(profile.birthdate, new Date(dateStr)) : null,
       country: profile.country || null, display_name_snapshot: profile.display_name,
       event_id: assignEventId(finishedIso, events),
@@ -107,7 +87,6 @@ export async function mountQuickLog(container, ctx) {
   return () => {};
 }
 
-function profileSexIsKnown(p) { return p.sex === 'M' || p.sex === 'F'; }
 function showErr(el, msg) { el.textContent = msg; el.hidden = false; }
 
 // "45:00" → 2700, "1:05:30" → 3930. Returns null on garbage.

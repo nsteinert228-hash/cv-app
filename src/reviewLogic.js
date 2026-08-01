@@ -11,7 +11,7 @@
 
 export const CLAIM_EXPIRY_MS = 30 * 60 * 1000;          // §7.2
 export const REJECT_TAXONOMY = [
-  'missing_work', 'standards', 'discontinuity', 'wrong_division', 'unreadable', 'integrity',
+  'missing_work', 'standards', 'discontinuity', 'unreadable', 'integrity',
 ];
 export const MURPH_TARGETS = { pullups: 100, pushups: 200, squats: 300 };
 
@@ -59,8 +59,8 @@ export function assembleWatchList({ attemptId, segments = [], repEvents = [], fl
     windows.push({ id: `${kind}:${windows.length}`, kind, label, part, start_ms: Math.max(0, Math.round(start)), end_ms: Math.round(end) });
   };
 
-  // 1. Session start (division/vest pan): first 30 s of part 0.
-  push('session_start', 'Session start — division & vest pan', 0, 0, WIN.SESSION_START_MS);
+  // 1. Session start: first 30 s of part 0.
+  push('session_start', 'Session start', 0, 0, WIN.SESSION_START_MS);
 
   const work = segments.filter((s) => s.exercise !== 'rest' && s.video_offset_start_ms != null);
 
@@ -202,7 +202,7 @@ export function repShortfallPct(counts) {
 }
 
 // Validate + compute the murph_attempts update for a decision.
-// adjusted: {verified_pullups?, verified_pushups?, verified_squats?, division_vest?, …}
+// adjusted: {verified_pullups?, verified_pushups?, verified_squats?}
 // Returns { valid, error, attemptUpdate, reviewPatch, integrityStrike }.
 export function applyDecision({ decision, attempt, adjusted = null, rejectReason = null, notes = '', maxRepShortfallPct = 2, nowIso = new Date().toISOString() }) {
   const fail = (error) => ({ valid: false, error, attemptUpdate: null, reviewPatch: null, integrityStrike: false });
@@ -237,9 +237,6 @@ export function applyDecision({ decision, attempt, adjusted = null, rejectReason
       attemptUpdate: {
         ...verified, tier: 'verified', status: 'completed', locked_at: nowIso,
         submitted_to_leaderboard: !blocked,
-        ...(adjusted && adjusted.division_vest != null ? { division_vest: adjusted.division_vest } : {}),
-        ...(adjusted && adjusted.vest_weight_lb != null ? { vest_weight_lb: adjusted.vest_weight_lb } : {}),
-        ...(adjusted && adjusted.division_partition ? { division_partition: adjusted.division_partition } : {}),
       },
       reviewPatch: { decision: 'verified', decided_at: nowIso, adjusted, notes: notes || null },
     };

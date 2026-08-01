@@ -32,18 +32,17 @@ describe('finalizeLogic — event assignment (E5)', () => {
 });
 
 describe('finalizeLogic — denormalization & totals', () => {
-  it('denormalizes sex/bracket/standard/name', () => {
+  it('denormalizes sex/bracket/name', () => {
     const d = denormalizeProfile(
       { sex: 'M', birthdate: '1984-01-01', country: 'US', display_name: 'Mike' },
-      { vest: true }, '2026-06-22',
+      '2026-06-22',
     );
-    expect(d).toMatchObject({ sex: 'M', vest_standard: 'M', age_bracket: '40-44', country: 'US', display_name_snapshot: 'Mike' });
+    expect(d).toMatchObject({ sex: 'M', age_bracket: '40-44', country: 'US', display_name_snapshot: 'Mike' });
   });
 
-  it('prefer-not athlete uses the chosen vest standard', () => {
-    const d = denormalizeProfile({ sex: 'prefer_not', display_name: 'X' }, { vest: true, vestStandard: 'F' });
+  it('prefer-not sex denormalizes to null', () => {
+    const d = denormalizeProfile({ sex: 'prefer_not', display_name: 'X' });
     expect(d.sex).toBeNull();
-    expect(d.vest_standard).toBe('F');
   });
 
   it('canonical total = server finish − start, else client', () => {
@@ -62,13 +61,12 @@ describe('finalizeLogic — denormalization & totals', () => {
 describe('finalizeLogic — buildFinalizeUpdate', () => {
   const base = {
     profile: { sex: 'M', birthdate: '1990-01-01', country: 'US', display_name: 'Mike', birthdate_locked: false },
-    declaration: { vest: false, partition: 'partitioned' },
     serverStartedAt: '2026-06-22T12:00:00Z', serverFinishedAt: '2026-06-22T12:45:00Z',
     events: EVENTS, asOf: '2026-06-22',
   };
 
   it('a clean verified-pending attempt is visible and event-assigned', () => {
-    const { update } = buildFinalizeUpdate({ ...base, metrics: { totalSeconds: 2700, vest: false } });
+    const { update } = buildFinalizeUpdate({ ...base, metrics: { totalSeconds: 2700 } });
     expect(update.tier).toBe('verified_pending');
     expect(update.submitted_to_leaderboard).toBe(true);
     expect(update.status).toBe('submitted');
@@ -78,7 +76,7 @@ describe('finalizeLogic — buildFinalizeUpdate', () => {
   });
 
   it('honor-capped attempt is honor tier (still visible)', () => {
-    const { update } = buildFinalizeUpdate({ ...base, honorCapped: true, metrics: { totalSeconds: 2700, vest: false } });
+    const { update } = buildFinalizeUpdate({ ...base, honorCapped: true, metrics: { totalSeconds: 2700 } });
     expect(update.tier).toBe('honor');
     expect(update.submitted_to_leaderboard).toBe(true);
   });
@@ -93,7 +91,7 @@ describe('finalizeLogic — buildFinalizeUpdate', () => {
     const { update } = buildFinalizeUpdate({
       ...base,
       captureFlags: [makeFlag('RUN_TOO_FAST', { leg: 1, fromCapture: true })],
-      metrics: { totalSeconds: 1500, vest: false, legPaces: [200, 260] }, // implausible time + fast leg
+      metrics: { totalSeconds: 1500, legPaces: [200, 260] }, // implausible time + fast leg
     });
     const codes = update.flags.map((f) => f.code);
     expect(codes).toContain('TIME_IMPLAUSIBLE');

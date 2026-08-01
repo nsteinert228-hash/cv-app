@@ -1,6 +1,6 @@
-// leaderboard2.js — the leaderboard home (Spec §4.1, §8). Board selector
-// (all-time / event / 30-day), division filters (vest, partition, sex, bracket,
-// country) + verified-only toggle, ✓/pending badges, neutral extraordinary-time
+// leaderboard2.js — the leaderboard home (Spec §4.1, §8 as amended
+// 2026-08-01: divisions removed). Board selector (all-time / event / 30-day),
+// demographic filters (sex, bracket, country) + verified-only toggle, ✓/pending badges, neutral extraordinary-time
 // marker, ties (shared rank), pagination via the get_leaderboard RPC. Tapping a
 // row opens the public attempt page. a11y floor: ≥44px targets, labeled.
 import * as data from './murphData.js';
@@ -11,7 +11,7 @@ const PAGE = 50;
 
 export async function mountBoard(container, ctx) {
   const events = await data.getEvents().catch(() => []);
-  const state = { board: 'all_time', event: events[0]?.slug || null, vest: null, partition: null, sex: null, bracket: null, country: null, verifiedOnly: false, offset: 0 };
+  const state = { board: 'all_time', event: events[0]?.slug || null, sex: null, bracket: null, country: null, verifiedOnly: false, offset: 0 };
   let entries = [];
   let total = 0;
 
@@ -32,8 +32,6 @@ export async function mountBoard(container, ctx) {
         <button class="lb-filter" data-board="rolling_30d">Last 30 days</button>
       </div>
       <div class="lb-filters" role="group" aria-label="Filters">
-        <select class="lb-filter" id="fVest" aria-label="Vest division"><option value="">All vests</option><option value="rx">Vest (Rx)</option><option value="light">Vest (light)</option><option value="none">No vest</option></select>
-        <select class="lb-filter" id="fPartition" aria-label="Partition"><option value="">Any partition</option><option value="partitioned">Partitioned</option><option value="unbroken">Unbroken</option></select>
         <select class="lb-filter" id="fSex" aria-label="Sex"><option value="">All</option><option value="M">Men</option><option value="F">Women</option></select>
         <select class="lb-filter" id="fBracket" aria-label="Age bracket"><option value="">All ages</option>${['open', '35-39', '40-44', '45-49', '50-54', '55+'].map((b) => `<option value="${b}">${b}</option>`).join('')}</select>
         <input class="lb-filter" id="fCountry" placeholder="Country (e.g. US)" aria-label="Country" maxlength="2" style="width:120px">
@@ -58,7 +56,7 @@ export async function mountBoard(container, ctx) {
     try {
       const res = await data.getLeaderboard({
         board: state.board, event: state.board === 'event' ? state.event : null,
-        vest: state.vest, partition: state.partition, sex: state.sex, bracket: state.bracket,
+        sex: state.sex, bracket: state.bracket,
         country: state.country, verifiedOnly: state.verifiedOnly, limit: PAGE, offset: state.offset,
       });
       total = res.total;
@@ -109,7 +107,7 @@ export async function mountBoard(container, ctx) {
     state.board = b.dataset.board; load();
   }));
   const bind = (id, key, transform = (v) => v || null) => container.querySelector(id).addEventListener('change', (e) => { state[key] = transform(e.target.value); load(); });
-  bind('#fVest', 'vest'); bind('#fPartition', 'partition'); bind('#fSex', 'sex'); bind('#fBracket', 'bracket');
+  bind('#fSex', 'sex'); bind('#fBracket', 'bracket');
   container.querySelector('#fCountry').addEventListener('change', (e) => { state.country = e.target.value.trim().toUpperCase() || null; load(); });
   container.querySelector('#fVerified').addEventListener('change', (e) => { state.verifiedOnly = e.target.checked; load(); });
   moreBtn.addEventListener('click', () => { state.offset += PAGE; load(false); });
@@ -120,9 +118,7 @@ export async function mountBoard(container, ctx) {
 
 function divisionChips(e) {
   const chips = [];
-  if (e.vest_division === 'rx') chips.push('<span class="chip chip-vest">Vest Rx</span>');
-  else if (e.vest_division === 'light') chips.push(`<span class="chip chip-vest">Vest ${e.vest_weight_lb ? Math.round(e.vest_weight_lb) + 'lb' : 'light'}</span>`);
-  if (e.division_partition === 'unbroken') chips.push('<span class="chip">Unbroken</span>');
+  if (e.age_bracket && e.age_bracket !== 'open') chips.push(`<span class="chip">${esc(e.age_bracket)}</span>`);
   if (e.country) chips.push(`<span class="chip">${esc(e.country)}</span>`);
   return chips.join(' ');
 }

@@ -232,7 +232,7 @@ describe('reviewLogic — decisions (§7.1/§7.3/§8.5)', () => {
   });
 
   it('needs_info flips status only (no lock, no tier change)', () => {
-    const r = applyDecision({ decision: 'needs_info', attempt, notes: 'show the vest pan again?' });
+    const r = applyDecision({ decision: 'needs_info', attempt, notes: 'show the transition again?' });
     expect(r.valid).toBe(true);
     expect(r.attemptUpdate).toEqual({ status: 'needs_info' });
   });

@@ -253,6 +253,32 @@ relevant code site.
   access log, verified → locked → on board. **Task 2 gate CLOSED** except the
   one item that needs hardware: a real recorded attempt end-to-end (Task 3).
 
+## Post-gate product decision: divisions removed (2026-08-01)
+
+Nick's call after the Task-2 gate closed: **no weighted-vest divisions, no
+treadmill recording path, and no unbroken/partitioned split**. One way to do
+a Murph; sex / age-bracket / country remain as demographic filters. Spec §8.1
+carries the amendment banner. Implementation notes:
+
+- **Columns stay, inert** (additive-only migration convention): 018 normalizes
+  existing rows (`division_vest=false`, `division_partition='partitioned'`,
+  treadmill `run_source→'none'`) and the app never writes them again.
+- **`get_leaderboard` recreated without `p_vest`/`p_partition`** (dropped
+  first — a changed signature would otherwise overload). Stale PWA shells
+  calling with the old params get an RPC error until their SW refreshes
+  (one reload; shell cache bumped to v3). Acceptable at current user count.
+- **`app_config`: `min_total_seconds_novest` → `min_total_seconds`** (value
+  preserved), `min_total_seconds_vest` deleted; plausibility engine now has a
+  single time floor.
+- **`wrong_division` dropped from the reject taxonomy** — nothing to declare
+  wrongly anymore.
+- **`video_license` consent copy re-versioned (2026-08-01)** — the audio
+  example mentioned "vest plates"; grants are boolean-valid regardless of
+  version, so no re-consent is forced.
+- The vest-pan preflight step, watch-window label, and reviewer division
+  adjustments are gone; the declaration screen is now just the training-data
+  toggle.
+
 ## Post-Task-1 operations
 
 ### uTrain function cleanup (2026-07-13, beyond spec)
