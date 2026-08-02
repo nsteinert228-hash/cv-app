@@ -64,9 +64,9 @@ describe('rep-model eval vs IMG_6422 ground truth', () => {
     console.table(rows);
     console.log(`TOTAL: ${totalCounted}/${totalTrue} counted`);
     expect(totalTrue).toBe(50);
-    // Regression floor (rep-standards-v2, 2026-08-01): 48/50 on this fixture.
+    // Regression floor (rep-standards-v2.1, 2026-08-01): 50/50 on this fixture.
     // If a threshold change drops below this, it's a regression on real video.
-    expect(totalCounted).toBeGreaterThanOrEqual(48);
+    expect(totalCounted).toBeGreaterThanOrEqual(50);
   });
 
   it('prints signal distributions per set (tuning diagnostics)', () => {

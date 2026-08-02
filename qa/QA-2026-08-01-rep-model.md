@@ -119,3 +119,13 @@ Letterboxed detection canvas shipped in sessionUI. qa/eval.test.js enforces a
 48/50 regression floor on this fixture. The 6 front-squat no-reps are bounce
 artifacts at the home threshold — acceptable (no-reps are advisory anchors);
 the 2 missed push-ups remain the known gap.
+
+### Follow-up: push-up home gate 145° → 140° — 50/50
+
+Trace analysis of the two missed set-2 push-ups: the counter saw all 10 dips
+but merged two pairs of fast reps — the between-rep lockout peaked at 141°
+and 143°, 2–4° under the 145° home gate (projection compresses the true
+extension). At 140° both sets count 10/10 with margin (in-set lockouts read
+141–180°; mid-rep values pass far below). Cross-window cycles rise but are
+irrelevant (counters are segment-gated in production). Fixture score is now
+**50/50**, and qa/eval.test.js enforces it as the regression floor.

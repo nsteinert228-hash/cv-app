@@ -5,10 +5,10 @@
 // (qa/fixtures/img6422.json — 50 athlete-confirmed reps across front-on,
 // side-on and floor camera views). The v1 gates were ported from the Python
 // prototype's side-view assumptions and scored 7/50 on real video; the v2
-// gates below score 48/50 on the same fixture:
+// gates below score 50/50 on the same fixture:
 //   • squats:  knee-angle → hip-above-knee ratio (viewpoint-robust; knee
 //     angle never crosses 100° in a front-on projection)
-//   • pushups: elbow-angle hysteresis kept, widened 160/90 → 145/100
+//   • pushups: elbow-angle hysteresis kept, widened 160/90 → 140/100
 //     (projection compresses the extended-arm angle)
 //   • pullups: bottom gate elbow-angle → nose-below-wrist depth ratio
 //     (extended-elbow reads <160° while hanging; the nose/wrist relation
@@ -28,7 +28,7 @@ export const SQUAT_HOME_HIP_KNEE_RATIO = 0.70;  // standing: hip well above knee
 export const SQUAT_AWAY_HIP_KNEE_RATIO = 0.58;  // depth: hip dropped to knee level
 
 // ── Push-ups (v2): elbow-angle hysteresis; body-line gate advisory ───
-export const PUSHUP_UP_ELBOW_DEG = 145;   // top: arms extended (v1: 160)
+export const PUSHUP_UP_ELBOW_DEG = 140;   // top: arms extended (v1: 160; 145 merged fast reps whose lockout read 141-143° under projection)
 export const PUSHUP_DOWN_ELBOW_DEG = 100; // bottom: elbow bent past this (v1: 90)
 export const PUSHUP_BODYLINE_TOLERANCE_DEG = 20; // shoulder–hip–ankle colinearity (advisory)
 

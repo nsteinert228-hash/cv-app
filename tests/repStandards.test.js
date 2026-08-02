@@ -71,7 +71,7 @@ describe('repStandards — constants & JSON export (v2)', () => {
     expect(STANDARDS.squats.metric).toBe('hip_above_knee_torso_ratio');
     expect(STANDARDS.squats.home_threshold).toBe(0.70);
     expect(STANDARDS.squats.away_threshold).toBe(0.58);
-    expect(STANDARDS.pushups.up_threshold).toBe(145);
+    expect(STANDARDS.pushups.up_threshold).toBe(140);
     expect(STANDARDS.pushups.down_threshold).toBe(100);
     expect(STANDARDS.pushups.bodyline_advisory).toBe(true);
     expect(STANDARDS.pullups.metric).toBe('nose_wrist_torso_ratio');
