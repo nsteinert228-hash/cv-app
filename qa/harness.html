@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Murph rep-model QA harness</title>
+  <style>
+    body { font-family: monospace; background: #111; color: #ddd; padding: 16px; }
+    video { width: 320px; display: block; margin-bottom: 8px; }
+    canvas { border: 1px solid #444; }
+    #status { color: #C8FF00; margin: 8px 0; white-space: pre; }
+  </style>
+</head>
+<body>
+  <h3>Murph rep-model QA harness (offline, production pipeline)</h3>
+  <div id="status">idle — call window.runQA('stretch' | 'letterbox')</div>
+  <video id="vid" muted playsinline preload="auto"></video>
+  <canvas id="dbg" width="256" height="192"></canvas>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/knn-classifier@1.2.6/dist/knn-classifier.min.js"></script>
+
+  <script type="module">
+    // ── The EXACT production modules ──────────────────────────────────
+    import { createDetector } from '../src/pose.js';
+    import { createPoseClassifier, classifyPose } from '../src/classifier.js';
+    import { ExerciseDetector } from '../src/exercises.js';
+    import { SegmentLedger, frameCoverage } from '../src/segmentLedger.js';
+
+    const KNN_TO_SEGMENT = { squat: 'squats', pushup: 'pushups', pullup: 'pullups' }; // mirrors sessionUI.js
+    const STEP_MS = 100;              // 10 fps — production caps at 15, phones sustain ~10
+    const OFF_W = 256, OFF_H = 192;   // production offscreen detection size
+    const CANVAS_W = 480, CANVAS_H = 360; // production keypoint display space
+
+    const vid = document.getElementById('vid');
+    const dbg = document.getElementById('dbg');
+    const statusEl = document.getElementById('status');
+    const journalStub = { putSegment: async () => {}, appendRepEvent: async () => {} };
+
+    let detector = null, classifier = null;
+
+    async function ensure() {
+      if (detector) return;
+      statusEl.textContent = 'loading MoveNet + KNN…';
+      detector = await createDetector();
+      classifier = await createPoseClassifier();
+    }
+
+    function scaleKeypoints(kps, sw, sh, dw, dh) {   // mirrors sessionUI.js
+      const sx = dw / sw, sy = dh / sh;
+      return kps.map((k) => ({ x: k.x * sx, y: k.y * sy, score: k.score }));
+    }
+
+    function seekTo(t) {
+      return new Promise((res) => {
+        vid.addEventListener('seeked', res, { once: true });
+        vid.currentTime = t;
+      });
+    }
+
+    // mode 'stretch'   = production-exact: full frame stretched into 256×192
+    // mode 'letterbox' = aspect-preserving, centered with padding
+    // schedule         = optional [{t: ms, ex: 'pushups'|...}] — simulates the
+    //                    athlete tapping segment buttons (KNN switching off)
+    window.runQA = async function (mode = 'stretch', src = 'qa-video.mp4', schedule = null) {
+      await ensure();
+      if (!vid.src.endsWith(src)) { vid.src = src; await new Promise((r) => vid.addEventListener('loadedmetadata', r, { once: true })); }
+      const durMs = vid.duration * 1000;
+      const off = document.createElement('canvas'); off.width = OFF_W; off.height = OFF_H;
+      const offCtx = off.getContext('2d', { willReadFrequently: true });
+      const dbgCtx = dbg.getContext('2d');
+
+      const repEvents = [];
+      const hints = [];
+      const ledger = new SegmentLedger({
+        journal: journalStub, attemptId: 'qa',
+        getVideoOffsetMs: () => vid.currentTime * 1000,
+        onRepEvent: (e) => repEvents.push(e),
+        onHint: (h) => { if (h) hints.push({ t: vid.currentTime * 1000, ...h }); },
+      });
+      const exDetector = new ExerciseDetector();
+      const frames = [];
+
+      // letterbox geometry
+      const vw = vid.videoWidth, vh = vid.videoHeight;
+      const s = Math.min(OFF_W / vw, OFF_H / vh);
+      const lw = vw * s, lh = vh * s, lx = (OFF_W - lw) / 2, ly = (OFF_H - lh) / 2;
+
+      window.__qaProgress = { mode, done: false, t: 0, durMs };
+      for (let t = 0; t < vid.duration; t += STEP_MS / 1000) {
+        await seekTo(t);
+        offCtx.fillStyle = '#000'; offCtx.fillRect(0, 0, OFF_W, OFF_H);
+        if (mode === 'letterbox') offCtx.drawImage(vid, lx, ly, lw, lh);
+        else offCtx.drawImage(vid, 0, 0, OFF_W, OFF_H);       // production behavior
+        dbgCtx.drawImage(off, 0, 0);
+
+        const poses = await detector.estimatePoses(off);
+        const tMs = Math.round(t * 1000);
+        if (poses[0]?.keypoints?.length) {
+          const raw = poses[0].keypoints;
+          const kps = scaleKeypoints(raw, OFF_W, OFF_H, CANVAS_W, CANVAS_H);  // production scaling
+          let pred = null, newKey = null;
+          try { pred = await classifyPose(classifier, raw); newKey = exDetector.update(pred); } catch {}
+          if (schedule) {
+            // Simulated athlete taps: switch exactly on schedule.
+            const due = schedule.filter((s2) => s2.t <= tMs).pop();
+            if (due && ledger.currentExercise !== due.ex) await ledger.startSegment(due.ex, 0);
+          } else if (newKey && KNN_TO_SEGMENT[newKey]) {
+            // QA drives segments from the KNN (production: athlete taps, KNN assists).
+            await ledger.startSegment(KNN_TO_SEGMENT[newKey], 0);
+          }
+          const classified = exDetector.detectedKey ? KNN_TO_SEGMENT[exDetector.detectedKey] : null;
+          ledger.onFrame(kps, tMs, classified);
+          frames.push([tMs, pred ? pred.label : '-', pred ? +(pred.confidences[pred.label] ?? 0).toFixed(2) : 0,
+                       +frameCoverage(kps).toFixed(2), ledger.currentExercise || '-']);
+          if (window.__recordKps) {
+            (window.__kpsLog = window.__kpsLog || []).push([tMs, kps.map((k) => [+k.x.toFixed(1), +k.y.toFixed(1), +k.score.toFixed(2)])]);
+          }
+        } else {
+          frames.push([tMs, 'nopose', 0, 0, ledger.currentExercise || '-']);
+        }
+        if (frames.length % 50 === 0) {
+          window.__qaProgress.t = tMs;
+          statusEl.textContent = `${mode}: ${(t).toFixed(1)}s / ${vid.duration.toFixed(1)}s — reps so far ${JSON.stringify(ledger.aiTotals())}`;
+        }
+      }
+      await ledger.endSegment();
+      await ledger.flush();
+
+      const result = {
+        mode, durMs: Math.round(durMs), video: { w: vw, h: vh },
+        totals: ledger.segments.reduce((acc, s2) => { if (acc[s2.exercise] != null) acc[s2.exercise] += s2.ai_reps; return acc; }, { pullups: 0, pushups: 0, squats: 0 }),
+        norepTotal: ledger.segments.reduce((n, s2) => n + (s2.ai_norep_count || 0), 0),
+        segments: ledger.segments,
+        repEvents, hints, frames,
+      };
+      window.__qaResult = window.__qaResult || {};
+      window.__qaResult[mode] = result;
+      window.__qaProgress.done = true;
+      statusEl.textContent = `${mode} DONE — totals ${JSON.stringify(result.totals)}, no-reps ${result.norepTotal}, segments ${result.segments.length}`;
+      return result.totals;
+    };
+  </script>
+</body>
+</html>

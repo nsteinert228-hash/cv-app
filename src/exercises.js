@@ -7,9 +7,9 @@ import {
   DETECT_WINDOW, DETECT_THRESHOLD, SWITCH_THRESHOLD,
 } from './config.js';
 import {
-  SQUAT_DOWN_KNEE_DEG, SQUAT_UP_KNEE_DEG,
+  SQUAT_HOME_HIP_KNEE_RATIO, SQUAT_AWAY_HIP_KNEE_RATIO,
   PUSHUP_UP_ELBOW_DEG, PUSHUP_DOWN_ELBOW_DEG, PUSHUP_BODYLINE_TOLERANCE_DEG,
-  PULLUP_DOWN_ELBOW_DEG, NOREP,
+  PULLUP_TOP_NOSE_WRIST_RATIO, PULLUP_HANG_NOSE_WRIST_RATIO, NOREP,
 } from './repStandards.js';
 
 export const EXERCISES = {
@@ -237,6 +237,48 @@ export function noseAboveWrist(keypoints) {
   return nose.y < wristY;
 }
 
+// ── v2 viewpoint-robust metrics (rep-standards-v2, tuned on real footage) ──
+
+// Shoulder-mid → hip-mid distance: the scale unit for ratio metrics.
+export function torsoLength(keypoints) {
+  if (minScore(keypoints, [KP.lShoulder, KP.rShoulder, KP.lHip, KP.rHip]) < MIN_KEYPOINT_CONFIDENCE) return null;
+  const shx = (keypoints[KP.lShoulder].x + keypoints[KP.rShoulder].x) / 2;
+  const shy = (keypoints[KP.lShoulder].y + keypoints[KP.rShoulder].y) / 2;
+  const hx = (keypoints[KP.lHip].x + keypoints[KP.rHip].x) / 2;
+  const hy = (keypoints[KP.lHip].y + keypoints[KP.rHip].y) / 2;
+  const len = Math.hypot(shx - hx, shy - hy);
+  return len > 1 ? len : null;
+}
+
+// Squat depth (v2): hip height above the knee line in torso units.
+// Standing ≈ 0.75–1.0; at depth ≈ 0.35–0.55 — from any camera angle.
+// Returns { ratio, confidence } or null.
+export function hipAboveKneeRatio(keypoints) {
+  const t = torsoLength(keypoints);
+  if (t == null) return null;
+  const lConf = minScore(keypoints, [KP.lHip, KP.lKnee]);
+  const rConf = minScore(keypoints, [KP.rHip, KP.rKnee]);
+  const conf = Math.max(lConf, rConf);
+  if (conf < MIN_KEYPOINT_CONFIDENCE) return null;
+  const hipY = (keypoints[KP.lHip].y + keypoints[KP.rHip].y) / 2;
+  const kneeY = (keypoints[KP.lKnee].y + keypoints[KP.rKnee].y) / 2;
+  return { ratio: (kneeY - hipY) / t, confidence: conf };
+}
+
+// Pull-up depth (v2): nose height relative to the wrist line in torso units.
+// Positive = nose above the bar; dead hang ≈ −0.3 and below.
+// Returns { ratio, confidence } or null.
+export function noseWristRatio(keypoints) {
+  const t = torsoLength(keypoints);
+  if (t == null) return null;
+  const nose = keypoints[KP.nose];
+  const wrists = [keypoints[KP.lWrist], keypoints[KP.rWrist]].filter((w) => (w?.score ?? 0) >= MIN_KEYPOINT_CONFIDENCE);
+  if (!nose || nose.score < MIN_KEYPOINT_CONFIDENCE || !wrists.length) return null;
+  const wristY = wrists.reduce((s, w) => s + w.y, 0) / wrists.length;
+  const conf = Math.min(nose.score, ...wrists.map((w) => w.score));
+  return { ratio: (wristY - nose.y) / t, confidence: conf };
+}
+
 // Push-up body-line deviation: |180 − angle(shoulderMid, hipMid, ankleMid)|.
 export function bodylineDeviation(keypoints) {
   const mid = (i, j) => ({
@@ -253,11 +295,16 @@ export function bodylineDeviation(keypoints) {
 
 // Per-exercise signal: { home, away, bodylineOk, confidence } or null.
 // home = resting extreme, away = working extreme. A rep is home→away→home.
+// v2 gates (rep-standards-v2): tuned against qa/fixtures/img6422.json.
 function exerciseSignal(exercise, keypoints) {
   if (exercise === 'squats') {
-    const k = kneeAngle(keypoints);
-    if (!k) return null;
-    return { home: k.deg > SQUAT_UP_KNEE_DEG, away: k.deg < SQUAT_DOWN_KNEE_DEG, bodylineOk: true, confidence: k.confidence };
+    const h = hipAboveKneeRatio(keypoints);
+    if (!h) return null;
+    return {
+      home: h.ratio > SQUAT_HOME_HIP_KNEE_RATIO,
+      away: h.ratio < SQUAT_AWAY_HIP_KNEE_RATIO,
+      bodylineOk: true, confidence: h.confidence,
+    };
   }
   if (exercise === 'pushups') {
     const e = elbowAngle(keypoints);
@@ -271,10 +318,13 @@ function exerciseSignal(exercise, keypoints) {
     };
   }
   if (exercise === 'pullups') {
-    const e = elbowAngle(keypoints);
-    const above = noseAboveWrist(keypoints);
-    if (!e || above == null) return null;
-    return { home: e.deg > PULLUP_DOWN_ELBOW_DEG, away: above === true, bodylineOk: true, confidence: e.confidence };
+    const n = noseWristRatio(keypoints);
+    if (!n) return null;
+    return {
+      home: n.ratio < PULLUP_HANG_NOSE_WRIST_RATIO,
+      away: n.ratio > PULLUP_TOP_NOSE_WRIST_RATIO,
+      bodylineOk: true, confidence: n.confidence,
+    };
   }
   return null;
 }
