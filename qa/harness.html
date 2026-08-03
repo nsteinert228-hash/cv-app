@@ -53,7 +53,12 @@
 
     function seekTo(t) {
       return new Promise((res) => {
-        vid.addEventListener('seeked', res, { once: true });
+        // Seeking to (nearly) the current time fires no 'seeked' event — the
+        // browser snaps seeks to frame timestamps, so a step target can land
+        // exactly where the last seek ended (wedged the video-2 run at 6.3 s).
+        if (Math.abs(vid.currentTime - t) < 0.005) return res();
+        const timeout = setTimeout(res, 500); // safety net for silent seeks
+        vid.addEventListener('seeked', () => { clearTimeout(timeout); res(); }, { once: true });
         vid.currentTime = t;
       });
     }

@@ -297,11 +297,17 @@ end-to-end in the browser on the original video:
   from the Python repo's v1 SquatCounter** — the legacy constants remain
   exported for parity tests, and the versioned STANDARDS blob is the sync
   vehicle for porting v2 to Python.
-- **Eval infrastructure now exists**: qa/harness.html (browser replay of any
-  video through the production pipeline), qa/fixtures/img6422.json (labeled
-  keypoint fixture #1), qa/sweep.test.js (threshold search), qa/eval.test.js
-  (48/50 regression floor — a gate-change that scores below it on this
-  fixture is a real-video regression regardless of synthetic tests).
+- **Eval infrastructure now exists and is headless**: qa/tools/
+  extract-keypoints.cjs (ffmpeg PNG frames → tfjs-node MoveNet → fixture
+  JSON at the production 15 fps), labeled fixtures in qa/fixtures/ (video 1:
+  50 reps, 3 views; video 2: 33 reps, floor-level camera incl. back-turned
+  squats), qa/sweep.test.js (threshold search), qa/eval.test.js (replays all
+  fixtures in `npm test`, enforcing per-fixture counted bounds — 2026-08-03:
+  combined 78/83 = 94%). Verified generalization: video-2 was unseen by the
+  tuning and needed no gate changes. Documented envelope: back-turned squats
+  with a floor-level camera are keypoint-unrecoverable (the §5.2 guidance
+  exists to prevent that placement). Median smoothing was evaluated and
+  REJECTED (erases transient bottom-of-rep frames; -8 reps/83).
 - Known gaps: KNN exercise classifier is unusable on real footage (manual
   taps are primary; hint was already unwired); 2/20 push-ups still missed;
   camera-placement guidance added to the record screen (framing check

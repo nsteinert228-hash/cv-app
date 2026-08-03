@@ -129,3 +129,38 @@ extension). At 140° both sets count 10/10 with margin (in-set lockouts read
 141–180°; mid-rep values pass far below). Cross-window cycles rise but are
 irrelevant (counters are segment-gated in production). Fixture score is now
 **50/50**, and qa/eval.test.js enforces it as the regression floor.
+
+## Video 2 (IMG_6430, 2026-08-03): generalization QA + envelope
+
+54 s, camera ON THE FLOOR looking up (worst case), athlete-confirmed
+12 squats (front) / 10 push-ups / 6 squats (back turned) / 5 push-ups (side).
+Gates were tuned on video 1 only — this footage was unseen.
+
+| Set | True | Counted @15fps |
+|---|---|---|
+| Squats, front, low camera | 12 | 11 |
+| Push-ups, low camera | 10 | 11 (1 jitter overcount) |
+| **Squats, back turned** | **6** | **1** |
+| Push-ups, side-on, low camera | 5 | 4 |
+| **Total** | **33** | **27 (82%)** |
+
+Combined across both fixtures at production 15 fps: **78/83 (94%)**.
+
+Findings:
+- **The v2 gates generalize.** Every set with usable keypoints scores 80–110%.
+  No re-tuning was needed or done for video 2.
+- **Back-turned squats at floor level are keypoint-unrecoverable**: MoveNet
+  emits geometrically impossible hip/knee positions (ratios 1.4–2.1, nulls).
+  No threshold can recover signal that isn't in the pose. This is the
+  documented capture envelope; the record-screen camera guidance (waist
+  height, ~45°) exists precisely to keep athletes out of it.
+- **Temporal median smoothing is a net LOSS** (swept 150/200/250 ms on clean
+  data: 78 → 70-71/83). It erases the transient bottom-of-rep frames. The
+  hysteresis machine needs no additional smoothing; do not add it.
+- **Eval rig is now fully headless** (qa/tools/extract-keypoints.cjs: ffmpeg
+  PNG frames → tfjs-node MoveNet → fixture JSON). Browser no longer needed —
+  the in-pane harness stalls when the tab is hidden (TF.js WebGL readback
+  timers are throttled to 1 Hz). Frame export MUST be PNG: JPEG artifacts at
+  256x192 measurably degrade keypoints (cost ~8 reps/83 in early runs).
+- qa/eval.test.js now replays EVERY fixture in qa/fixtures/ inside `npm test`
+  and enforces per-fixture counted-rep bounds ([50,52] and [26,33]).
